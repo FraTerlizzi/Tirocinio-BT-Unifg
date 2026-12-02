@@ -440,16 +440,15 @@ const REQ = [["visita","Visita di sorveglianza sanitaria"],["sicurezza","Corso s
 const reqMancanti = s => REQ.filter(([k]) => !s.req?.[k]);
 const reqOk = s => !reqMancanti(s).length;
 const wid = (h,a) => WARDS.find(w=>w.h===h && w.a===a)?.id;
-S.forEach(s => { s.req = s.anno===2 ? {visita:true, sicurezza:true, lab:true} : {}; s.pref = []; s.noCar = false; s.note = ""; });
+S.forEach(s => { s.req = s.anno===2 ? {visita:true, sicurezza:true, lab:true} : {}; s.pref = []; s.note = ""; });
 // Esempi solo per il II anno (studenti inventati)
 S[3].req.lab = false; S[15].req.visita = false;
 Object.assign(S[0], {pref:["H1"]});
 Object.assign(S[1], {pref:[wid("H2","Cardiologia"),"H2"]});
 Object.assign(S[2], {pref:[wid("H3","Pronto Soccorso e Medicina d'Urgenza")]});
-Object.assign(S[5], {noCar:true, note:"Lavoro il sabato mattina."});
+Object.assign(S[5], {note:"Lavoro il sabato mattina."});
 Object.assign(S[6], {pref:[wid("H2","Neurologia"),"H2"]});
 Object.assign(S[12], {pref:[wid("H1","Oncologia"),"H1"]});
-Object.assign(S[13], {noCar:true});
 Object.assign(S[14], {pref:["H3","H1"]});
 const prefName = p => H[p] ? `${H[p].n} (qualsiasi reparto)` : wardName(WARDS.find(w=>w.id===p));
 // pref = peso delle preferenze (sempre sotto i bisogni); media = usarla per i pari merito
@@ -503,34 +502,42 @@ function esperienze(s){
 }
 const AREAS = [...new Set(WARDS.map(w=>w.a))];
 const need = s => AREAS.filter(a => !prima(s).some(h=>h[0]===a)).length / AREAS.length;
-// Punteggio di un reparto per uno studente, nell'ordine delle linee guida 2025:
-// bisogni di apprendimento (reparto mai fatto 50, complessità piena dell'anno 15, contesto nuovo 10) valgono sempre più delle preferenze (max 30).
+// Criteri concordati con il coordinatore (dicembre 2026), basati sulle linee guida 2025.
+const AC = a => LIV[a] === 3;   // area critica
+// III anno: chi non ha mai fatto area critica sceglie per primo e la prende se c'è un posto libero
+const senzaAC = s => s.anno === 3 && !prima(s).some(h => AC(h[0]));
+// Sorteggio per i pari merito: fisso per il periodo, così la proposta non cambia a ogni apertura
+const sorte = s => [...(s.n + s.m + ORA)].reduce((h,c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
+// Dati di un reparto per uno studente. occ = studenti già messi in quel reparto.
 // I reparti di livello superiore all'anno di corso sono esclusi (adatto = false).
-function fit(s,w,W){
+// score = la parte "morbida": complessità dell'anno 15, ospedale nuovo 10, distribuzione uniforme 10, preferenze e distanza fino a W.pref.
+function fit(s,w,W,occ=0){
   const p = prima(s), d = km(s,w.h), done = p.some(h=>h[0]===w.a), seen = p.some(h=>h[1]===w.h);
   const liv = LIV[w.a], adatto = liv <= s.anno, pieno = liv === s.anno;   // pieno = complessità proprio dell'anno
   const near = d==null ? 0.5 : 1-Math.min(d,60)/60;   // domicilio non indicato: punteggio neutro
   const prefIdx = s.pref.findIndex(p => p===w.id || p===w.h), prefScore = prefIdx<0 ? 0 : [1,.7,.4][prefIdx];
-  const prefPart = s.noCar ? 0.3*prefScore + 0.7*near : 0.6*prefScore + 0.4*near;   // senza auto la distanza pesa di più
-  const score = (50*!done + 15*(pieno ? 1 : 0.4) + 10*!seen + W.pref*prefPart) / (75+W.pref) * 100;
-  return {score,d,done,seen,liv,adatto,pieno,prefIdx};
+  const score = (15*(pieno ? 1 : 0.4) + 10*!seen + 10*(1-occ/w.posti) + W.pref*(0.6*prefScore + 0.4*near)) / (35+W.pref) * 100;
+  return {score,d,done,seen,liv,adatto,pieno,prefIdx,vuoto:occ===0};
 }
-// Ordine di scelta: prima chi ha più bisogni scoperti; a parità di bisogni decide la media (se attiva).
+// Ordine fra i reparti, dal criterio più importante: area critica (III anno senza), reparto mai fatto, reparto ancora vuoto, poi il punteggio.
+const cmpReparti = ac => (a,b) => (ac ? AC(b.w.a)-AC(a.w.a) : 0) || a.f.done-b.f.done || b.f.vuoto-a.f.vuoto || b.f.score-a.f.score || (a.f.d??0)-(b.f.d??0);
+// Ordine di scelta: III anno senza area critica, poi chi ha più reparti da fare, poi la media (se attiva; chi non ce l'ha va dopo), poi il sorteggio.
 // ov = scelte fatte a mano dal coordinatore: occupano il posto prima dell'algoritmo.
 // Ogni anno di corso ha il suo periodo: i posti si contano per anno. Erasmus esclusi, requisiti mancanti = non assegnabile.
 function assign(W, ov={}, anno=st.anno){
   const all = S.filter(s=>s.anno===anno && !s.erasmus), L = all.filter(reqOk);
-  const left = Object.fromEntries(WARDS.map(w=>[w.id,w.posti]));
-  for (const s of L) if (ov[s.id]) left[ov[s.id]]--;
+  const occ = {};
+  for (const s of L) if (ov[s.id]) occ[ov[s.id]] = (occ[ov[s.id]]||0) + 1;
   const bloccati = all.filter(s=>!reqOk(s)).map(s=>({s, rank:null, blocked:true, best:false}));
-  return L.map(s => ({s, prio: need(s)}))
-    .sort((a,b) => b.prio-a.prio || (W.media ? (b.s.media??0)-(a.s.media??0) : 0) || a.s.n.localeCompare(b.s.n))
+  return L.map(s => ({s, ac: senzaAC(s), prio: need(s)}))
+    .sort((a,b) => b.ac-a.ac || b.prio-a.prio || (W.media ? (b.s.media??-1)-(a.s.media??-1) : 0) || sorte(a.s)-sorte(b.s))
     .map((r,i) => {
       if (r.s.id in ov){ const w = WARDS.find(x=>x.id===ov[r.s.id]); return {rank:i+1, ...r, w, f:w&&fit(r.s,w,W), best:false, manual:true}; }
-      const opts = WARDS.map(w=>({w,f:fit(r.s,w,W)})).filter(o=>o.f.adatto).sort((a,b)=>b.f.score-a.f.score || (a.f.d??0)-(b.f.d??0));
-      const got = opts.find(o=>left[o.w.id]>0);
-      if (got) left[got.w.id]--;
-      return {rank:i+1, ...r, w:got?.w, f:got?.f, best: !!got && got.f.score >= opts[0].f.score-0.01};
+      const cmp = cmpReparti(r.ac);
+      const opts = WARDS.map(w=>({w,f:fit(r.s,w,W,occ[w.id]||0)})).filter(o=>o.f.adatto).sort(cmp);
+      const got = opts.find(o=>(occ[o.w.id]||0) < o.w.posti);
+      if (got) occ[got.w.id] = (occ[got.w.id]||0) + 1;
+      return {rank:i+1, ...r, w:got?.w, f:got?.f, best: !!got && cmp(got, opts[0]) === 0};
     }).concat(bloccati);
 }
 
@@ -710,18 +717,27 @@ function stepCriteria(){
   return `<div class="crit">
     <div class="card">
       <fieldset class="q"><legend>Come viene scelto il reparto</legend>
-        <p class="muted small">Requisiti → bisogni di apprendimento → posti → preferenze. È l'ordine delle linee guida nazionali (Consensus 2025) e non si modifica.</p>
-        <details class="more"><summary>Leggi i dettagli dei 4 criteri</summary>
-        <ol class="steps" style="margin-top:14px">
-          <li><span><b>Requisiti obbligatori</b>Visita di sorveglianza sanitaria, corso sicurezza e laboratori propedeutici. Chi non li ha non viene assegnato.</span></li>
-          <li><span><b>Bisogni di apprendimento e complessità crescente</b>Prima un reparto mai frequentato, poi la complessità adatta all'anno (I anno solo livello 1, II fino al 2, III fino al 3, con priorità all'area critica; a mano puoi assegnare anche l'area critica a chiunque) e un contesto nuovo. Sceglie per primo chi ha più reparti ancora da fare.</span></li>
-          <li><span><b>Posti e Guide disponibili</b>Ogni Guida segue al massimo 2 studenti.</span></li>
-          <li><span><b>Preferenze dello studente</b>Fino a 3 scelte tra ospedali e reparti, la distanza da casa e chi non ha l'auto. Contano sempre meno dei bisogni di apprendimento.</span></li>
-        </ol></details>
+        <p class="muted small">Criteri concordati con il coordinatore, sulla base delle linee guida nazionali (Consensus 2025). L'ordine non si modifica.</p>
+        <h3 class="small" style="margin-top:14px">Chi sceglie per primo</h3>
+        <ol class="steps" style="margin-top:8px">
+          <li><span><b>Requisiti obbligatori</b>Visita di sorveglianza sanitaria, corso sicurezza e laboratori propedeutici. Chi non li ha, e chi è in Erasmus, non viene assegnato.</span></li>
+          <li><span><b>III anno: area critica garantita</b>Chi non ha mai fatto area critica sceglie prima degli altri e la riceve se c'è un posto libero. Chi non lo trova la fa nel periodo successivo.</span></li>
+          <li><span><b>Bisogni di apprendimento</b>Poi sceglie chi ha più reparti ancora da fare.</span></li>
+          <li><span><b>Media, poi sorteggio</b>A parità di bisogni decide la media, se la usi (chi non ce l'ha va dopo). A parità di media decide un sorteggio, fisso per tutto il periodo.</span></li>
+        </ol>
+        <h3 class="small" style="margin-top:14px">Quale reparto riceve</h3>
+        <ol class="steps" style="margin-top:8px">
+          <li><span><b>Un reparto mai frequentato</b>Vale più di ogni altra cosa.</span></li>
+          <li><span><b>Nessun reparto vuoto</b>Un reparto adatto all'anno che non ha ancora studenti viene prima. Poi gli studenti si distribuiscono in modo uniforme. Conta più delle preferenze.</span></li>
+          <li><span><b>Complessità dell'anno</b>I anno solo livello 1, II fino al 2, III fino al 3, preferendo il livello dell'anno. A mano puoi assegnare anche l'area critica a chiunque, con un avviso.</span></li>
+          <li><span><b>Un ospedale mai visto</b>Piccolo vantaggio, per conoscere contesti diversi.</span></li>
+          <li><span><b>Preferenze e distanza</b>Fino a 3 scelte tra ospedali e reparti e la vicinanza a casa, mai obbligatoria. Il peso lo decidi qui sotto.</span></li>
+        </ol>
+        <p class="muted small" style="margin-top:10px">Posti di ogni reparto: Guide × 2. Legge 104, studenti lavoratori e ripetenti: leggi la nota dello studente e correggi a mano nel passo successivo.</p>
       </fieldset>
       <fieldset class="q"><legend>Cosa puoi regolare</legend>
         <div class="lvl-row"><span id="lv-pref-l">Quanto contano le preferenze dello studente</span><div class="lvl" role="radiogroup" aria-labelledby="lv-pref-l">${LEVELS.map(([v,t])=>`<label><input type="radio" name="lv-pref" value="${v}" ${st.W.pref===v?"checked":""}><span>${t}</span></label>`).join("")}</div></div>
-        <label class="choice" style="margin-top:10px"><input type="checkbox" name="usaMedia" ${st.W.media?"checked":""}><span><b>Usa la media per i pari merito</b><span class="muted">Se due studenti hanno gli stessi bisogni, viene accontentato prima chi ha la media più alta. La media la inserisce il coordinatore.</span></span></label>
+        <label class="choice" style="margin-top:10px"><input type="checkbox" name="usaMedia" ${st.W.media?"checked":""}><span><b>Usa la media per i pari merito</b><span class="muted">Se due studenti hanno gli stessi bisogni, sceglie prima chi ha la media più alta. Se la togli, o a parità di media, decide il sorteggio. La media la inserisce il coordinatore.</span></span></label>
       </fieldset>
       <div class="actions"><button class="btn ghost" data-action="step" data-n="1">Indietro</button><button class="btn" data-action="step" data-n="3">Vedi la proposta</button></div>
     </div>
@@ -730,6 +746,8 @@ function stepCriteria(){
       <dl class="kv big">
         <dt>Assegnabili</dt><dd class="num">${R.filter(r=>!r.blocked).length} su ${R.length}</dd>
         <dt>In un reparto nuovo</dt><dd class="num">${ok.filter(r=>!r.f.done).length} su ${ok.length}</dd>
+        <dt>Reparti adatti senza studenti</dt><dd class="num">${WARDS.filter(w=>LIV[w.a]<=st.anno && !u[w.id]).length}</dd>
+        ${st.anno===3 ? `<dt>Area critica a chi non l'ha fatta</dt><dd class="num">${ok.filter(r=>r.ac && AC(r.w.a)).length} su ${R.filter(r=>r.ac).length}</dd>` : ""}
         <dt>Preferenza accolta</dt><dd class="num">${conPref.length ? `${conPref.filter(r=>r.f.prefIdx>=0).length} su ${conPref.length}` : "—"}</dd>
         <dt>Distanza media da casa</dt><dd class="num">${conKm.length ? Math.round(avgKm)+" km" : "—"}</dd>
         <dt>Casi da controllare</dt><dd class="num">${R.filter(r=>issues(r,u).length).length}</dd>
@@ -768,7 +786,7 @@ function stepReview(){
       <ul class="rows">${shown.map(({r,iss})=>{
         const editing = !r.blocked && (!auto || st.editRow===r.s.id);
         return `<li class="row">
-          <span class="rk num" title="Ordine di scelta: prima chi ha più reparti da fare">${r.rank?r.rank+"°":"—"}</span>
+          <span class="rk num" title="Ordine di scelta: prima chi ha più reparti da fare, poi media e sorteggio">${r.rank?r.rank+"°":"—"}</span>
           <div class="who"><b>${esc(r.s.n)}</b><small class="num">media ${fmtMedia(r.s)} · ${esc(r.s.com||"domicilio —")}</small></div>
           <div class="to">${editing
             ? `<select data-ov="${r.s.id}" aria-label="Reparto per ${esc(r.s.n)}">${options(r)}</select>`
@@ -776,7 +794,7 @@ function stepReview(){
           <div class="note">${iss.length ? iss.map(t=>`<span class="flag">${t}</span>`).join("") : r.w ? `<span class="muted">${fine(r)}</span>` : ""}
             ${auto && !r.manual && r.w && !r.best ? `<small>Il reparto ideale era già stato preso da chi è più in alto.</small>` : ""}
             ${auto && r.manual ? `<small>Modificato a mano</small>` : ""}
-            ${r.s.pref.length ? `<small>Preferenze: ${r.s.pref.map(prefName).map(esc).join(" · ")}${r.s.noCar?" · senza auto":""}</small>` : r.s.noCar ? "<small>Senza auto</small>" : ""}</div>
+            ${r.s.pref.length ? `<small>Preferenze: ${r.s.pref.map(prefName).map(esc).join(" · ")}</small>` : ""}</div>
           <div class="act">${!auto || r.blocked ? "" : st.editRow===r.s.id
             ? `<button class="btn ghost sm" data-action="cancel-row">Fatto</button>`
             : `<button class="btn ghost sm" data-action="edit-row" data-sid="${r.s.id}">Cambia</button>${r.manual?`<button class="linkbtn" data-action="reset-row" data-sid="${r.s.id}">Torna alla proposta</button>`:""}`}</div>
@@ -1077,7 +1095,7 @@ function studDetail(sid, coord){
       <dl class="kv">
         <dt>Media</dt><dd class="num">${fmtMedia(s)}${s.media!=null?"/30":""}</dd>
         <dt>Domicilio</dt><dd>${esc(s.com||"Non indicato")}</dd>
-        <dt>Preferenze</dt><dd>${s.pref.length ? s.pref.map((p,i)=>`${i+1}. ${esc(prefName(p))}`).join("<br>") : "Nessuna indicata"}${s.noCar?"<br>Senza auto, usa i mezzi pubblici":""}${s.note?`<br><span class="muted">“${esc(s.note)}”</span>`:""}</dd>
+        <dt>Preferenze</dt><dd>${s.pref.length ? s.pref.map((p,i)=>`${i+1}. ${esc(prefName(p))}`).join("<br>") : "Nessuna indicata"}${s.note?`<br><span class="muted">“${esc(s.note)}”</span>`:""}</dd>
         <dt>Ordine di scelta</dt><dd class="num">${s.erasmus?"In Erasmus":r.blocked||!r.rank||r.rank==="—"?"—":`${r.rank}° su ${S.filter(x=>x.anno===s.anno&&!x.erasmus&&reqOk(x)).length}`}</dd>
       </dl>
     </div>
@@ -1135,7 +1153,7 @@ function saveForm(){
   const ora = e.id ? student(e.id).hist.filter(h=>h[2]===ORA) : [];
   const data = {n, m, media: vuota ? null : Math.round(media*10)/10, com:e.com||null, hist:[...e.hist, ...ora].slice(0,MAX_STORICO), anno:e.anno};
   if (e.id){ Object.assign(student(e.id), data); salvaStorico([student(e.id)]); }
-  else { const id = "s"+(Math.max(...S.map(s=>+s.id.slice(1)||0))+1); S.push({id, ore:0, req:{}, pref:[], noCar:false, note:"", ...data}); st.sel = id; }
+  else { const id = "s"+(Math.max(...S.map(s=>+s.id.slice(1)||0))+1); S.push({id, ore:0, req:{}, pref:[], note:"", ...data}); st.sel = id; }
   st.editing = null; render(); toast(e.id ? "Dati aggiornati." : `Studente aggiunto: ${n}.`);
 }
 
@@ -1348,22 +1366,22 @@ P.preferenze = () => {
     <form class="card" data-form="pref" novalidate style="display:flex;flex-direction:column;gap:14px">
       <div><h2>Dove vorresti fare il tirocinio?</h2><p class="muted small" style="margin-top:4px">Puoi indicare fino a 3 scelte, in ordine di preferenza: un ospedale intero o un reparto preciso.</p></div>
       ${[0,1,2].map(i=>`<div class="field"><label for="pref-${i}">${i+1}ª scelta</label>${sel(i)}</div>`).join("")}
-      <label class="choice"><input type="checkbox" id="pref-nocar" ${s.noCar?"checked":""}><span><b>Non ho l'auto</b><span class="muted">Uso i mezzi pubblici: la distanza da casa conterà di più.</span></span></label>
       <div class="field"><label for="pref-note">Altre esigenze (lavoro, famiglia, salute…)</label><textarea id="pref-note" maxlength="300" placeholder="Facoltativo. Le legge solo il coordinatore.">${esc(s.note)}</textarea></div>
       <p class="err" id="pref-err" hidden></p>
       <div class="btn-row"><button class="btn" type="submit">Salva le preferenze</button></div>
     </form>
     <div class="card"><h2 style="margin-bottom:12px">Come vengono usate</h2><ol class="steps">
-      <li><span><b>Prima i tuoi bisogni di apprendimento</b>Ti viene garantito per prima cosa un reparto che non hai mai frequentato e adatto al tuo anno di corso.</span></li>
+      <li><span><b>Prima i tuoi bisogni di apprendimento</b>Ti viene garantito per prima cosa un reparto che non hai mai frequentato e adatto al tuo anno di corso. Al III anno, se non hai mai fatto area critica, hai la precedenza.</span></li>
+      <li><span><b>Poi la copertura dei reparti</b>Ogni reparto deve avere almeno uno studente: per questo a volte vieni assegnato a un reparto che non avevi scelto.</span></li>
       <li><span><b>Poi le tue preferenze</b>Tra i reparti adatti a te, il portale cerca di accontentare le tue scelte e di tenerti vicino a casa.</span></li>
-      <li><span><b>A parità di bisogni</b>Se più studenti chiedono lo stesso reparto, viene accontentato prima chi ha la media più alta.</span></li>
+      <li><span><b>A parità di bisogni</b>Sceglie prima chi ha la media più alta. A parità di media decide un sorteggio.</span></li>
     </ol><p class="muted small" style="margin-top:14px">Le preferenze non sono una garanzia: dipendono dai posti disponibili. Le linee guida nazionali le mettono dopo i bisogni di apprendimento.</p></div>
   </div>`;
 };
 function savePref(){
   const s = student(st.me), p = [0,1,2].map(i=>$("pref-"+i).value).filter(Boolean);
   if (new Set(p).size !== p.length){ $("pref-err").textContent = "Hai indicato due volte la stessa scelta."; $("pref-err").hidden = false; return; }
-  Object.assign(s, {pref:p, noCar:$("pref-nocar").checked, note:$("pref-note").value.trim()});
+  Object.assign(s, {pref:p, note:$("pref-note").value.trim()});
   render(); toast("Preferenze salvate. Il coordinatore le vedrà nella prossima assegnazione.");
 }
 P.percorso = () => {
@@ -1447,11 +1465,12 @@ function guideView(){
         `<span class="chip l2">Livello 2 · intermedio</span> dal II anno: Cardiologia, Neurologia, Pediatria, Oncologia…`,
         `<span class="chip l3">Livello 3 · area critica</span> III anno: Rianimazione, Pronto Soccorso, Neurochirurgia.`])),
       card("Come si assegnano i reparti", ol([
-        "<b>Requisiti</b>: visita di sorveglianza sanitaria, corso sicurezza e laboratori. Senza, non si viene assegnati.",
-        "<b>Bisogni di apprendimento</b>: prima un reparto mai fatto, adatto al tuo anno.",
-        "<b>Posti e Guide</b> disponibili nel reparto.",
-        "<b>Le tue preferenze</b> e la distanza da casa. La media dei voti conta solo a parità di bisogni."])
-        + `<p class="small muted" style="margin-top:10px">L'ordine segue le linee guida nazionali sul tirocinio (Consensus Conference 2025).</p>`),
+        "<b>Requisiti</b>: visita di sorveglianza sanitaria, corso sicurezza e laboratori. Senza, non si viene assegnati. Chi è in Erasmus non viene assegnato.",
+        "<b>Chi sceglie per primo</b>: al III anno chi non ha mai fatto area critica; poi chi ha più reparti da fare; a parità la media, poi un sorteggio.",
+        "<b>Un reparto mai fatto</b>, adatto al tuo anno, prima di tutto.",
+        "<b>Nessun reparto vuoto</b>: ogni reparto adatto riceve almeno uno studente, poi i posti si riempiono in modo uniforme (ogni Guida segue al massimo 2 studenti).",
+        "<b>Le tue preferenze</b> e la vicinanza a casa, per ultime."])
+        + `<p class="small muted" style="margin-top:10px">Criteri concordati con il coordinatore, sulla base delle linee guida nazionali sul tirocinio (Consensus Conference 2025).</p>`),
       card("Presenze", ul([
         "Entrata e uscita si registrano scansionando il <b>QR del reparto</b>, che l'Incarico di Funzione Amministrativa mostra all'ingresso. Il codice cambia ogni 30 secondi.",
         "Oltre 10 minuti dopo l'inizio del turno è ritardo.",
@@ -1463,7 +1482,7 @@ function guideView(){
         "In <b>Home</b> trovi reparto, ospedale, tutor, orario e il perché della scelta."])),
       card("2. Prima dell'assegnazione", ol([
         "Controlla i <b>requisiti</b>: se ne manca uno, la homepage te lo dice e non puoi essere assegnato.",
-        "Apri <b>Preferenze</b>: indica fino a 3 ospedali o reparti, se non hai l'auto ed eventuali esigenze di lavoro o famiglia.",
+        "Apri <b>Preferenze</b>: indica fino a 3 ospedali o reparti ed eventuali esigenze di lavoro o famiglia.",
         "Le preferenze vengono dopo i tuoi bisogni di apprendimento: non sono una garanzia."])),
       card("3. Ogni giorno in reparto", ol([
         "<b>Quando arrivi</b> apri <b>Presenze</b> e scansiona il QR mostrato dall'Incarico di Funzione Amministrativa.",
@@ -1476,7 +1495,7 @@ function guideView(){
       card("Problemi frequenti", ul([
         "<b>“Non puoi ancora essere assegnato”</b>: manca un requisito, scrivi al coordinatore.",
         "<b>Ho dimenticato di timbrare</b>: scrivilo al coordinatore da Messaggi.",
-        "<b>Non ho avuto la mia preferenza</b>: prima viene un reparto che non hai mai fatto e adatto al tuo anno."]))]],
+        "<b>Non ho avuto la mia preferenza</b>: prima vengono un reparto che non hai mai fatto, adatto al tuo anno, e la copertura di tutti i reparti."]))]],
     coord:["Coordinatore", [
       card("1. Prima del periodo", ol([
         "<b>Account studenti</b>: scarica il modello Excel, compila un foglio per anno (Nome, Cognome, Matricola, Mail universitaria) e caricalo. Solo dopo gli studenti possono accedere.",
@@ -1486,7 +1505,7 @@ function guideView(){
         "<b>Reparti</b>: controlla Guide e posti (ogni Guida = 2 posti)."])),
       card("2. Assegnazione", ol([
         "<b>Metodo</b>: automatica (consigliata) o manuale.",
-        "<b>Criteri</b>: l'ordine è fisso; puoi regolare solo il peso delle preferenze e l'uso della media per i pari merito.",
+        "<b>Criteri</b>: l'ordine è fisso (area critica al III anno, bisogni, media, sorteggio; reparto mai fatto, nessun reparto vuoto, complessità, preferenze). Puoi regolare solo il peso delle preferenze e l'uso della media. Legge 104, lavoratori e ripetenti si gestiscono a mano.",
         "<b>Revisione</b>: correggi i singoli casi con <b>Cambia</b>. Puoi mettere a mano anche un reparto di area critica: resta segnato come eccezione.",
         "<b>Pubblica</b>: gli studenti vedono il loro reparto, che si aggiunge da solo al loro storico dei tirocini svolti."])),
       card("3. Ogni giorno", ol([
@@ -1551,7 +1570,7 @@ function unisciIscritti(rows){
   rows.forEach(r => {
     const dati = {n:`${r.cognome} ${r.nome}`, m:r.matricola||"", anno:r.anno, email:r.email}, s = student(idDaIscritto(r));
     if (s) Object.assign(s, dati);
-    else S.push({id:idDaIscritto(r), ...dati, media:null, com:null, hist:[], ore:0, req:{}, pref:[], noCar:false, note:"", fonte:"db"});
+    else S.push({id:idDaIscritto(r), ...dati, media:null, com:null, hist:[], ore:0, req:{}, pref:[], note:"", fonte:"db"});
   });
 }
 async function caricaIscritti(){

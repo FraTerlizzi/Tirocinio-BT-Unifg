@@ -11,7 +11,7 @@ Prototipo di portale per organizzare i tirocini del **Corso di Laurea in Infermi
 - **Schermata di accesso** con tre profili, ognuno con la sua homepage: Coordinatore (Michele Massaro), Studente e Incarico di Funzione Amministrativa. L'Incarico di Funzione Amministrativa mostra all'ingresso il QR del suo reparto, che cambia ogni 30 secondi; lo studente lo scansiona per entrata e uscita. Per ora l'accesso è solo dimostrativo: la password non viene verificata e il metodo definitivo è da decidere.
 - **Area coordinatore**, divisa per anno di corso (I, II, III anno):
   - panoramica;
-  - assegnazione dei reparti in 3 passi (automatica o manuale), nell'ordine delle linee guida 2025: requisiti obbligatori, poi bisogni di apprendimento, poi posti e Guide, infine preferenze dello studente. La media (inserita dal coordinatore) serve solo per i pari merito;
+  - assegnazione dei reparti in 3 passi (automatica o manuale), con i criteri concordati con il coordinatore sulla base delle linee guida 2025. Esclusi Erasmus e chi non ha i requisiti obbligatori. **Chi sceglie prima**: al III anno chi non ha mai fatto area critica (la riceve se c'è posto), poi chi ha più reparti da fare, a parità la media (inserita dal coordinatore, disattivabile), poi un sorteggio fisso per il periodo. **Quale reparto**: un reparto mai fatto, poi nessun reparto adatto lasciato vuoto e distribuzione uniforme, poi complessità dell'anno, ospedale nuovo, preferenze e distanza da casa (peso regolabile, mai vincolante). Posti = Guide × 2. Legge 104, lavoratori e ripetenti si gestiscono a mano;
   - calendario dei periodi e delle sessioni d'esame, con i controlli della Consensus 2025: 4–6 settimane, niente sovrapposizioni con gli esami, 5–6 esperienze nel triennio;
   - livelli di complessità dei reparti (1 base, 2 intermedio, 3 area critica): il I anno va solo al livello 1, il II fino al 2, il III fino al 3. La classificazione è una proposta da validare;
   - requisiti per studente (visita di sorveglianza sanitaria, corso sicurezza, laboratori propedeutici): chi non li ha non viene assegnato;
@@ -20,7 +20,7 @@ Prototipo di portale per organizzare i tirocini del **Corso di Laurea in Infermi
   - reparti con Guide e posti;
   - presenze con QR e monte ore annuale;
   - messaggi.
-- **Area studente**: requisiti mancanti, preferenze (fino a 3 scelte, "non ho l'auto", altre esigenze), reparto assegnato e motivazione, percorso, timbratura con QR, calendario dei turni, messaggi al coordinatore.
+- **Area studente**: requisiti mancanti, preferenze (fino a 3 scelte, altre esigenze), reparto assegnato e motivazione, percorso, timbratura con QR, calendario dei turni, messaggi al coordinatore.
 
 Le regole (assegnazione, rapporto Guida-studente 1:2, debito orario del 10%, ecc.) seguono il documento *Principi e standard del tirocinio professionale* (Conferenza Permanente delle Professioni Sanitarie, 2025). Il riassunto è in [`docs/fonti-tirocinio.md`](docs/fonti-tirocinio.md).
 
