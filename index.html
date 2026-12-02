@@ -8,6 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Titillium+Web:wght@400;600;700&display=swap">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="dati.js"></script>
 <style>
 /* Layout da portale sanitario pubblico: barra istituzionale sottile, intestazione bianca, menu orizzontale, briciole di pane, contenuto a schede.
@@ -61,6 +62,13 @@ a{color:var(--accent)}
 .glist{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px;font-size:.94rem}
 .glist .chip{margin-right:6px}
 @media (max-width:760px){.guide-grid{grid-template-columns:1fr}}
+.otp-grid{display:grid;grid-template-columns:1.15fr 1fr;gap:20px;align-items:start}
+.otp-grid .login-form{margin:0;max-width:none}
+.login-side{display:flex;flex-direction:column;gap:14px}
+.otp-code{font-size:1.6rem;letter-spacing:.35em;text-align:center;font-variant-numeric:tabular-nums;padding:10px!important}
+.imp-drop{border:2px dashed var(--line);border-radius:8px;padding:18px;display:flex;flex-direction:column;gap:10px;align-items:flex-start}
+.imp-drop textarea{width:100%;min-height:110px;padding:8px 10px;border-radius:6px;border:1px solid var(--line);font-family:ui-monospace,Consolas,monospace;font-size:.84rem}
+@media (max-width:820px){.otp-grid{grid-template-columns:1fr}}
 .login-choices{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
 .qr-screen{display:flex;flex-direction:column;align-items:center;text-align:center;gap:12px;border-top:3px solid var(--brand)}
 .qr-screen:fullscreen{justify-content:center;border-radius:0}
@@ -420,7 +428,7 @@ const S = [
   ["Giuseppe Lacerenza","IN20263",24.5,"Barletta",[["Ortopedia e Traumatologia","H1"],["Urologia","H2"]]]
 ].map(([n,m,media,com,hist],i)=>({id:"s"+(i+1),n,m,media,com,hist,anno:2,ore:0}));
 // I e III anno: studenti reali da dati.js (media, domicilio e percorso non sono nel registro: si completano da "Studenti")
-(window.STUDENTI_REALI || []).forEach(r => S.push({id:"s"+(S.length+1), media:null, com:null, hist:[], ...r, ore:0}));
+(window.STUDENTI_REALI || []).forEach(r => S.push({id:"s"+(S.length+1), media:null, com:null, hist:[], ...r, ore:0, fonte:"registro"}));
 // ore = ore pregresse dell'anno, azzerate: i vecchi turni si inseriranno a mano. Le nuove si sommano dalle presenze.
 // shortcut: monte ore del III anno = massimo presente nel registro; II anno non indicato nei file. Da confermare con il coordinatore.
 const ANNI = {1:{label:"I anno", monte:570}, 2:{label:"II anno", monte:null}, 3:{label:"III anno", monte:444}};
@@ -788,7 +796,66 @@ function stepReview(){
   </div>`;
 }
 
+// ---- Importazione dell'elenco studenti (CSV da Excel) nel database ----
+// Colonne nella prima riga: email, matricola, cognome, nome, anno. Separatore ; oppure , (Excel italiano usa ;).
+function leggiCSV(txt){
+  const righe = txt.replace(/^﻿/,"").split(/\r?\n/).filter(l=>l.trim());
+  if (!righe.length) return {ok:[], err:["Il file è vuoto."]};
+  const sep = righe[0].split(";").length >= righe[0].split(",").length ? ";" : ",";
+  const cel = l => l.split(sep).map(c=>c.trim().replace(/^"|"$/g,"").trim());
+  const h = cel(righe[0]).map(x=>x.toLowerCase());
+  const col = (...nomi) => h.findIndex(x=>nomi.some(n=>x===n || x.startsWith(n)));
+  const c = {email:col("email","e-mail","mail"), matricola:col("matricola"), cognome:col("cognome"), nome:col("nome"), anno:col("anno")};
+  const manca = Object.entries(c).filter(([,i])=>i<0).map(([k])=>k);
+  if (manca.length) return {ok:[], err:[`Nella prima riga mancano le colonne: ${manca.join(", ")}.`]};
+  const ANNO = {"1":1,"i":1,"primo":1,"2":2,"ii":2,"secondo":2,"3":3,"iii":3,"terzo":3};
+  const ok = [], err = [], visti = new Set();
+  righe.slice(1).forEach((l,i) => {
+    const v = cel(l), email = (v[c.email]||"").toLowerCase();
+    const anno = ANNO[(v[c.anno]||"").toLowerCase().replace(/[°º]/g,"").replace(/\s*anno$/,"").trim()];
+    const r = {email, matricola:v[c.matricola]||"", cognome:v[c.cognome]||"", nome:v[c.nome]||"", anno, ruolo:"studente"};
+    const p = !MAIL_ATENEO.test(email) ? "mail mancante o non @unifg.it" : visti.has(email) ? "mail ripetuta"
+      : !r.cognome || !r.nome ? "manca cognome o nome" : !r.matricola ? "manca la matricola" : !anno ? "anno non valido (usa 1, 2 o 3)" : "";
+    if (p) err.push(`Riga ${i+2}: ${p}`); else { visti.add(email); ok.push(r); }
+  });
+  return {ok, err};
+}
+function importView(){
+  const imp = st.imp, puo = st.real?.ruolo === "coordinatore";
+  return `<div class="card narrow" style="display:flex;flex-direction:column;gap:16px">
+    <div class="card-h" style="margin:0"><div><h2>Importa l'elenco degli studenti</h2><p class="muted small">Chi è nell'elenco potrà accedere con la sua mail @unifg.it e il codice.</p></div><button class="btn ghost sm" data-action="importa-chiudi">← Torna all'elenco</button></div>
+    ${puo ? "" : `<p class="chip bad" style="white-space:normal">Il caricamento nel database funziona solo dopo l'accesso con la mail d'ateneo come coordinatore. In demo puoi solo provare la lettura del file.</p>`}
+    <ol class="steps">
+      <li><span><b>Prepara il file in Excel</b>Nella prima riga scrivi le colonne <span class="token">email</span> <span class="token">matricola</span> <span class="token">cognome</span> <span class="token">nome</span> <span class="token">anno</span> (anno = 1, 2 o 3).</span></li>
+      <li><span><b>Salva come CSV</b>File › Salva con nome › "CSV UTF-8".</span></li>
+      <li><span><b>Caricalo qui</b>Controlla l'anteprima e premi "Carica nel database". Chi è già presente viene aggiornato.</span></li>
+    </ol>
+    <div class="imp-drop">
+      <label class="flabel" for="imp-file">File CSV</label><input type="file" id="imp-file" accept=".csv,text/csv">
+      <label class="flabel" for="imp-text">…oppure incolla qui le righe copiate da Excel</label>
+      <textarea id="imp-text" placeholder="email;matricola;cognome;nome;anno&#10;mario.rossi@unifg.it;123456;Rossi;Mario;1"></textarea>
+      <button class="btn ghost sm" data-action="imp-leggi">Leggi il testo incollato</button>
+    </div>
+    ${imp ? `<div class="dsec"><h3>Anteprima</h3>
+      <div class="chips"><span class="chip ok">${imp.ok.length} righe valide</span>${imp.err.length?`<span class="chip bad">${imp.err.length} righe con errori</span>`:""}</div>
+      ${imp.err.length ? `<ul class="glist small">${imp.err.slice(0,8).map(e=>`<li>${esc(e)}</li>`).join("")}${imp.err.length>8?`<li class="muted">… e altre ${imp.err.length-8}</li>`:""}</ul>` : ""}
+      ${imp.ok.length ? `<div class="tbl-wrap"><table><thead><tr><th>Mail</th><th>Matricola</th><th>Cognome e nome</th><th>Anno</th></tr></thead><tbody>
+        ${imp.ok.slice(0,6).map(r=>`<tr><td class="small">${esc(r.email)}</td><td class="num">${esc(r.matricola)}</td><td>${esc(r.cognome)} ${esc(r.nome)}</td><td>${ANNI[r.anno].label}</td></tr>`).join("")}</tbody></table></div>
+        ${imp.ok.length>6?`<p class="small muted">… e altri ${imp.ok.length-6}.</p>`:""}` : ""}
+      <div class="btn-row"><button class="btn" data-action="imp-carica" ${puo && imp.ok.length ? "" : "disabled"}>Carica ${imp.ok.length} studenti nel database</button></div>
+    </div>` : ""}
+  </div>`;
+}
+async function caricaNelDatabase(){
+  const righe = st.imp.ok.filter(r => r.email !== st.real.email);   // mai declassare il coordinatore a studente
+  const { error } = await sb.from("iscritti").upsert(righe, { onConflict:"email" });
+  if (error) return toast("Caricamento non riuscito: " + error.message);
+  await caricaIscritti();
+  st.imp = null; st.importa = false; render();
+  toast(`${righe.length} studenti caricati. Ora possono accedere con la loro mail.`);
+}
 C.studenti = () => {
+  if (st.importa) return importView();
   const R = assignment(), Y = SY(), daSegnare = Y.filter(s=>!s.erasmus && !reqOk(s)).length;
   const q = (st.q||"").trim().toLowerCase(), f = st.sfilt || "all";
   const FILTRI = {all:["Tutti", ()=>true], req:["Requisiti mancanti", s=>!s.erasmus && !reqOk(s)], senza:["Senza reparto", s=>!s.erasmus && !R.find(x=>x.s===s)?.w], dati:["Dati da completare", s=>s.media==null || !s.com]};
@@ -796,7 +863,7 @@ C.studenti = () => {
   if (!L.some(s=>s.id===st.sel)) st.sel = L[0]?.id || Y[0]?.id;
   return `<div class="stud">
     <div class="card">
-      <div class="card-h"><h2>${Y.length} studenti</h2><button class="btn" data-action="new-stud">+ Aggiungi studente</button></div>
+      <div class="card-h"><h2>${Y.length} studenti</h2><div class="btn-row"><button class="btn ghost" data-action="importa">Importa elenco</button><button class="btn" data-action="new-stud">+ Aggiungi studente</button></div></div>
       ${daSegnare ? `<div class="why" style="margin-bottom:12px">${st.confirmReq
         ? `<span><b>Segnare visita, corso sicurezza e laboratori come completi per tutti i ${daSegnare} studenti che hanno requisiti mancanti?</b> Fallo solo dopo aver controllato la documentazione.</span><div class="btn-row"><button class="btn sm" data-action="req-all">Sì, segna completi</button><button class="btn ghost sm" data-action="req-all-no">Annulla</button></div>`
         : `<span><b>${daSegnare} studenti</b> hanno requisiti mancanti o da verificare: finché non li segni non vengono assegnati.</span><div><button class="btn ghost sm" data-action="req-all-ask">Segna completi per tutti</button></div>`}</div>` : ""}
@@ -1212,8 +1279,8 @@ function guideView(){
         "A fine anno, con un debito fino al 10% delle ore e gli obiettivi raggiunti, si è ammessi all'esame; oltre serve un piano di recupero."]))]],
     stud:["Studente", [
       card("1. Il primo accesso", ol([
-        "Nella prima schermata scegli <b>Studente</b>, il tuo anno di corso e il tuo nome.",
-        "In futuro entrerai con la tua <b>mail d'ateneo</b>: per ora la password non viene controllata.",
+        "Nella prima schermata scrivi la tua <b>mail d'ateneo</b> (…@unifg.it) e premi <b>Inviami il codice</b>.",
+        "Apri la mail, copia il <b>codice</b> e inseriscilo: entri direttamente nel tuo profilo. Su quel dispositivo resti collegato.",
         "In <b>Home</b> trovi reparto, ospedale, tutor, orario e il perché della scelta."])),
       card("2. Prima dell'assegnazione", ol([
         "Controlla i <b>requisiti</b>: se ne manca uno, la homepage te lo dice e non puoi essere assegnato.",
@@ -1268,16 +1335,95 @@ function guideView(){
   </div>`;
 }
 
+// ================= Accesso reale con mail d'ateneo e codice (Supabase) =================
+// La chiave è quella pubblica: la sicurezza la fanno le regole del database (supabase/01_accesso.sql).
+const SUPA_URL = "https://yrrgjtphtncjwdtnskbu.supabase.co", SUPA_KEY = "sb_publishable_bTzNxmOTnkIZ3LNfJWXyyw_NTicCykN";
+let sb = null; try { sb = window.supabase?.createClient(SUPA_URL, SUPA_KEY) || null; } catch { sb = null; }
+st.otp = {step:"mail", email:""};
+const MAIL_ATENEO = /^[^\s@]+@unifg\.it$/;
+const otpErr = t => { const el = $("o-err"); if (el){ el.textContent = t; el.hidden = false; } };
+const otpBusy = (on, txt) => { const b = document.querySelector('[data-form="otp"] button[type=submit]'); if (b){ b.disabled = on; if (txt) b.textContent = txt; } };
+async function otpInvia(){
+  const email = $("o-mail").value.trim().toLowerCase();
+  if (!MAIL_ATENEO.test(email)) return otpErr("Usa la tua mail d'ateneo: deve finire con @unifg.it.");
+  if (!sb) return otpErr("Il servizio di accesso non è raggiungibile. Controlla la connessione e riprova.");
+  otpBusy(true, "Invio in corso…");
+  const { error } = await sb.auth.signInWithOtp({ email, options:{ shouldCreateUser:true } });
+  if (error?.status === 429) { otpBusy(false, "Inviami il codice"); return otpErr("Troppe richieste: aspetta qualche minuto e riprova."); }
+  // Gli altri errori (es. mail non in elenco) non si mostrano: il messaggio è uguale per tutti, così non si scopre chi è iscritto.
+  st.otp = {step:"code", email}; render(); $("o-code")?.focus();
+}
+async function otpVerifica(){
+  const token = $("o-code").value.replace(/\D/g,"");
+  if (token.length < 6) return otpErr("Inserisci tutte le cifre del codice ricevuto.");
+  otpBusy(true, "Verifica…");
+  const { data, error } = await sb.auth.verifyOtp({ email:st.otp.email, token, type:"email" });
+  if (error || !data?.session){ otpBusy(false, "Accedi"); return otpErr("Codice non valido o scaduto. Controlla la mail o fatti inviare un nuovo codice."); }
+  await entraConSessione(data.session, true);
+}
+const idDaIscritto = r => "u-" + r.email;
+// Gli iscritti dal database prendono il posto dei dati di esempio dello stesso anno
+function unisciIscritti(rows){
+  const anniDb = new Set(rows.map(r=>r.anno));
+  for (let i=S.length-1; i>=0; i--) if (S[i].fonte==="registro" && anniDb.has(S[i].anno)) S.splice(i,1);
+  rows.forEach(r => {
+    const dati = {n:`${r.cognome} ${r.nome}`, m:r.matricola||"", anno:r.anno, email:r.email}, s = student(idDaIscritto(r));
+    if (s) Object.assign(s, dati);
+    else S.push({id:idDaIscritto(r), ...dati, media:null, com:null, hist:[], ore:0, req:{}, pref:[], noCar:false, note:"", fonte:"db"});
+  });
+}
+async function caricaIscritti(){
+  const { data, error } = await sb.from("iscritti").select("*").eq("ruolo","studente");
+  if (!error) unisciIscritti(data || []);
+  return error;
+}
+async function entraConSessione(session, nuovo){
+  const email = (session.user.email || "").toLowerCase();
+  const { data:me, error } = await sb.from("iscritti").select("*").eq("email", email).maybeSingle();
+  if (error || !me){
+    await sb.auth.signOut(); st.otp = {step:"mail", email:""}; render();
+    return toast("Questa mail non risulta tra gli iscritti ai tirocini. Contatta il coordinatore.");
+  }
+  st.real = {email, nome:`${me.nome} ${me.cognome}`, ruolo:me.ruolo};
+  if (me.ruolo === "coordinatore"){ await caricaIscritti(); st.role = "coord"; }
+  else { unisciIscritti([me]); st.me = idDaIscritto(me); st.role = "stud"; }
+  st.view = NAV[st.role][0][0]; st.loginAs = null; st.otp = {step:"mail", email:""}; st.editing = null;
+  render(); scrollTo({top:0});
+  if (nuovo) toast(`Benvenuto, ${me.nome}. Accesso effettuato con ${email}.`);
+}
+
 // ================= Accesso =================
-// shortcut: accesso solo dimostrativo, la password non viene verificata. Il metodo vero (SSO d'ateneo, SPID…) è da decidere.
+// Studenti e coordinatore: mail d'ateneo + codice. Incarico di Funzione e demo: accesso dimostrativo (password non verificata).
 const COORD = {user:"michele.massaro", n:"Michele Massaro"};
 function loginView(){
   const icon = ic => `<span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${I[ic]}</svg></span>`;
-  const note = `<p class="muted small">Accesso dimostrativo: la password non viene ancora verificata. Il sistema di accesso definitivo è da decidere.</p>`;
-  const back = `<button type="button" class="linkbtn" data-action="login-back">← Cambia profilo</button>`;
+  const note = `<p class="muted small">Accesso dimostrativo: la password non viene ancora verificata.</p>`;
+  const back = `<button type="button" class="linkbtn" data-action="login-back">← Indietro</button>`;
   if (!st.loginAs) return `<div class="login">
-    <div><h1>Accedi al portale tirocini</h1><p class="muted" style="margin-top:6px">Corso di Laurea in Infermieristica · ospedali di Barletta, Andria e Bisceglie. Scegli il tuo profilo.</p></div>
-    <div class="guide-cta"><span><b>Prima volta qui?</b> La guida spiega in pochi passi come funziona il tirocinio e cosa fare nel portale.</span><button class="btn ghost" data-action="guida">Leggi la guida</button></div>
+    <div><h1>Accedi al portale tirocini</h1><p class="muted" style="margin-top:6px">Corso di Laurea in Infermieristica · ospedali di Barletta, Andria e Bisceglie.</p></div>
+    <div class="otp-grid">
+      ${st.otp.step==="mail" ? `<form class="card login-form otp" data-form="otp" novalidate>
+        <div><p class="label">Studenti e coordinatore</p><h2>Accedi con la mail d'ateneo</h2></div>
+        <div class="field"><label for="o-mail">Mail istituzionale</label><input id="o-mail" type="email" inputmode="email" autocomplete="email" placeholder="nome.cognome@unifg.it" value="${esc(st.otp.email)}"></div>
+        <p class="err" id="o-err" hidden></p>
+        <button class="btn wide" type="submit">Inviami il codice</button>
+        <p class="muted small">Ti mandiamo un codice di accesso: non serve nessuna password.</p>
+      </form>` : `<form class="card login-form otp" data-form="otp" novalidate>
+        <div><p class="label">Controlla la posta</p><h2>Inserisci il codice</h2></div>
+        <p class="small">Se <b>${esc(st.otp.email)}</b> è iscritta ai tirocini, riceverai entro un minuto una mail con il codice di accesso. Controlla anche lo spam.</p>
+        <div class="field"><label for="o-code">Codice ricevuto</label><input id="o-code" class="otp-code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="••••••"></div>
+        <p class="err" id="o-err" hidden></p>
+        <button class="btn wide" type="submit">Accedi</button>
+        <div class="btn-row" style="justify-content:space-between"><button type="button" class="linkbtn" data-action="otp-cambia">Usa un'altra mail</button><button type="button" class="linkbtn" data-action="otp-reinvia">Invia di nuovo il codice</button></div>
+      </form>`}
+      <div class="login-side">
+        <button class="qcard" data-action="login-as" data-as="caposala">${icon("qr")}<b>Incarico di Funzione Amministrativa</b><span>Mostra all'ingresso del reparto il QR per le timbrature degli studenti.</span><em>Accedi con la password →</em></button>
+        <div class="guide-cta"><span><b>Prima volta qui?</b> Come funziona il tirocinio e cosa fare nel portale.</span><button class="btn ghost sm" data-action="guida">Leggi la guida</button></div>
+        <p class="small muted">Vuoi solo vedere come funziona? <button class="linkbtn" data-action="login-as" data-as="demo">Esplora la demo con dati di esempio</button></p>
+      </div>
+    </div></div>`;
+  if (st.loginAs==="demo") return `<div class="login">
+    <div>${back}<h1 style="margin-top:8px">Demo con dati di esempio</h1><p class="muted" style="margin-top:6px">Scegli un profilo per provare il portale. Le modifiche non vengono salvate.</p></div>
     <div class="login-choices">
       <button class="qcard" data-action="login-as" data-as="coord">${icon("sliders")}<b>Coordinatore</b><span>Assegnazione dei reparti, studenti, presenze e messaggi per tutti e tre gli anni.</span><em>Accedi come coordinatore →</em></button>
       <button class="qcard" data-action="login-as" data-as="stud">${icon("people")}<b>Studente</b><span>Il tuo reparto, la timbratura con il QR, le tue ore e i messaggi al coordinatore.</span><em>Accedi come studente →</em></button>
@@ -1337,7 +1483,7 @@ function render(){
   const exit = `<button class="btn ghost sm" data-action="logout">Esci</button>`;
   const rep = WARDS.find(w=>w.id===st.qrWard);
   $("who").innerHTML = st.role==="coord"
-    ? `<span class="avatar" aria-hidden="true">MM</span><span><b>${COORD.n}</b><br>Coordinatore tirocini · a.a. 2026/27</span>${exit}`
+    ? `<span class="avatar" aria-hidden="true">${esc((st.real?.nome || COORD.n).split(" ").map(x=>x[0]).join("").slice(0,2))}</span><span><b>${esc(st.real?.nome || COORD.n)}</b><br>Coordinatore tirocini · ${st.real ? esc(st.real.email) : "demo"}</span>${exit}`
     : st.role==="caposala"
     ? `<span class="avatar" aria-hidden="true">IF</span><span><b>Incarico di Funzione Amministrativa · ${esc(rep.a)}</b><br>${esc(H[rep.h].f)} · ${H[rep.h].city}</span>${exit}`
     : `<span class="avatar" aria-hidden="true">${esc(student(st.me).n.split(" ").map(x=>x[0]).join("").slice(0,2))}</span><span><b>${esc(student(st.me).n)}</b><br>Studente · ${ANNI[student(st.me).anno].label}</span>${exit}`;
@@ -1363,7 +1509,9 @@ document.addEventListener("click", e => {
   const sid = act.dataset.sid;
   switch (act.dataset.action){
     case "login-as": st.loginAs = act.dataset.as; render(); (document.querySelector("#l-pass,#l-stud"))?.focus(); break;
-    case "login-back": st.loginAs = null; render(); break;
+    case "login-back": st.loginAs = ["coord","stud"].includes(st.loginAs) ? "demo" : null; render(); break;
+    case "otp-cambia": st.otp = {step:"mail", email:st.otp.email}; render(); $("o-mail")?.focus(); break;
+    case "otp-reinvia": if (sb){ sb.auth.signInWithOtp({ email:st.otp.email, options:{ shouldCreateUser:true } }).then(({error}) => toast(error?.status===429 ? "Troppe richieste: aspetta qualche minuto." : "Se la mail è iscritta, ti abbiamo inviato un nuovo codice.")); } break;
     case "fullscreen": $("qr-screen")?.requestFullscreen?.().catch(() => toast("Schermo intero non disponibile su questo dispositivo.")); break;
     case "add-per": PERIODI.push({id:"p"+Date.now(), anno:+act.dataset.anno, dal:"", al:""}); render(); break;
     case "del-per": PERIODI.splice(PERIODI.findIndex(p=>p.id===act.dataset.id),1); render(); toast("Periodo rimosso."); break;
@@ -1373,6 +1521,10 @@ document.addEventListener("click", e => {
     case "req-all-no": st.confirmReq = false; render(); break;
     case "req-all": { const L = SY().filter(s=>!s.erasmus && !reqOk(s)); L.forEach(s => REQ.forEach(([k]) => s.req[k] = true)); st.confirmReq = false; render(); toast(`Requisiti segnati come completi per ${L.length} studenti.`); break; }
     case "sfilt": st.sfilt = act.dataset.v; render(); break;
+    case "importa": st.importa = true; st.imp = null; render(); scrollTo({top:0}); break;
+    case "importa-chiudi": st.importa = false; render(); break;
+    case "imp-leggi": st.imp = leggiCSV($("imp-text").value); render(); break;
+    case "imp-carica": act.disabled = true; act.textContent = "Caricamento…"; caricaNelDatabase().catch(e => toast("Caricamento non riuscito: " + e.message)); break;
     case "rep-h": st.repH = act.dataset.v; render(); break;
     case "ptab": st.ptab = act.dataset.v; render(); break;
     case "vai": st.view = act.dataset.goTo;
@@ -1382,7 +1534,7 @@ document.addEventListener("click", e => {
     case "guida": st.guide = true; st.gtab = {stud:"stud", coord:"coord", caposala:"cap"}[st.role] || "tir"; render(); scrollTo({top:0}); break;
     case "guida-chiudi": st.guide = false; render(); scrollTo({top:0}); break;
     case "gtab": st.gtab = act.dataset.v; render(); break;
-    case "logout": st.role = null; st.loginAs = null; st.guide = false; render(); scrollTo({top:0}); toast("Sei uscito dal portale."); break;
+    case "logout": if (st.real){ sb?.auth.signOut(); st.real = null; } st.role = null; st.loginAs = null; st.guide = false; render(); scrollTo({top:0}); toast("Sei uscito dal portale."); break;
     case "step": st.step = +act.dataset.n; st.editRow = null; st.confirm = false; render(); scrollTo({top:0}); break;
     case "reset-crit": Object.assign(st.W, DEFAULT); render(); break;
     case "filter": st.filter = act.dataset.v; render(); break;
@@ -1440,12 +1592,14 @@ document.addEventListener("change", e => {
   else if (t.id==="day"){ st.day = t.value; render(); }
   else if (t.id==="qr-ward"){ st.qrWard = t.value; render(); }
   else if (t.id==="l-anno"){ st.loginAnno = +t.value; render(); $("l-stud").focus(); }
+  else if (t.id==="imp-file" && t.files[0]){ const fr = new FileReader(); fr.onload = () => { st.imp = leggiCSV(String(fr.result)); render(); }; fr.onerror = () => toast("Non riesco a leggere il file."); fr.readAsText(t.files[0]); }
 });
 document.addEventListener("submit", e => {
   e.preventDefault();
   const f = e.target.dataset.form;
   if (f==="stud") saveForm();
   if (f==="login") doLogin();
+  if (f==="otp") (st.otp.step==="mail" ? otpInvia() : otpVerifica()).catch(() => { otpBusy(false, st.otp.step==="mail" ? "Inviami il codice" : "Accedi"); otpErr("Qualcosa non ha funzionato. Riprova tra poco."); });
   if (f==="pref") savePref();
   if (f==="msg"){
     const text = $("msg-text").value.trim();
@@ -1466,6 +1620,8 @@ setInterval(() => {
 }, 1000);
 
 render();
+// Se c'è già una sessione aperta (accesso fatto in precedenza), entra direttamente
+sb?.auth.getSession().then(({data}) => { if (data?.session) entraConSessione(data.session, false); }).catch(() => {});
 </script>
 </body>
 </html>

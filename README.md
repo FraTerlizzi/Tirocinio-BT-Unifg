@@ -23,6 +23,12 @@ Prototipo di portale per organizzare i tirocini del **Corso di Laurea in Infermi
 
 Le regole (assegnazione, rapporto Guida-studente 1:2, debito orario del 10%, ecc.) seguono il documento *Principi e standard del tirocinio professionale* (Conferenza Permanente delle Professioni Sanitarie, 2025). Il riassunto è in [`docs/fonti-tirocinio.md`](docs/fonti-tirocinio.md).
 
+## Accesso reale (in costruzione)
+Studenti e coordinatore entrano con la **mail @unifg.it** e un **codice** ricevuto per mail (Supabase, regione UE). Entra solo chi è nell'elenco caricato dal coordinatore da *Studenti › Importa elenco*.
+- Database e regole di sicurezza: [`supabase/01_accesso.sql`](supabase/01_accesso.sql).
+- Configurazione passo passo: [`docs/configurazione-supabase.md`](docs/configurazione-supabase.md).
+- La demo con dati di esempio resta disponibile da "Esplora la demo".
+
 ## Dati
 - **I e III anno**: studenti reali dal registro ufficiale. I nomi sono ridotti a *Cognome N.* e le matricole oscurate (es. `6342**`). Media, domicilio e tirocini svolti non sono nel registro e si completano dalla sezione Studenti.
 - **II anno**: studenti di esempio inventati.
