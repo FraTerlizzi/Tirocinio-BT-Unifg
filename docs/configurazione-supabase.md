@@ -6,13 +6,13 @@ Nessun passaggio richiede di condividere la chiave *secret* o la password del da
 ## 1. Crea le tabelle e le regole di sicurezza
 1. Menu a sinistra › **SQL Editor** › **New query**.
 2. Copia tutto il contenuto di [`supabase/01_accesso.sql`](../supabase/01_accesso.sql) e incollalo.
-3. **Nell'ultima riga** sostituisci `nome.cognome@unifg.it` con la mail **@unifg.it** del coordinatore. Per le prove puoi usare la tua.
-4. Premi **Run**. Deve comparire *Success*.
+3. **Nell'ultima riga** sostituisci `mail.del.coordinatore@esempio.it` con la **mail ASL BAT di Michele Massaro**, tutta in minuscolo. È l'unica mail non @unifg.it ammessa.
+4. Premi **Run**. Deve comparire *Success*. Se avevi già eseguito una versione precedente, rieseguirlo va bene: aggiorna le regole.
 
 Lo script crea:
 - la tabella **iscritti**, cioè chi può accedere;
 - le regole per cui **ognuno vede solo il proprio profilo**, mentre il coordinatore vede e gestisce tutti;
-- un blocco che rifiuta qualsiasi mail che **non finisce con @unifg.it** o che **non è nell'elenco**.
+- un blocco per cui un account si crea **solo** per chi è nell'elenco: studenti con mail @unifg.it, oppure il coordinatore. Finché il coordinatore non carica l'Excel, nessuno studente può entrare.
 
 ## 2. Fai mandare un codice invece di un link
 Menu **Authentication › Emails** (in alcune versioni *Email Templates*). Modifica **due** modelli: **Magic Link** e **Confirm signup**. Il primo accesso usa "Confirm signup", quelli successivi "Magic Link".
@@ -42,12 +42,13 @@ Poi salva.
 
 ## 5. Prova (prima di collegare Brevo)
 Il servizio mail incluso in Supabase manda **al massimo 2 mail all'ora** e **solo agli indirizzi del team**. Per provare:
-1. **Organization settings › Team › Invite**: invita la tua mail @unifg.it e accetta l'invito.
-2. Apri il sito, scrivi la stessa mail e premi **Inviami il codice**.
+1. **Organization settings › Team › Invite**: invita la mail ASL del coordinatore (ed eventualmente una mail @unifg.it di prova) e accetta l'invito.
+2. Apri il sito, scrivi la mail del coordinatore e premi **Inviami il codice**.
 3. Inserisci il codice: entri come **coordinatore**.
-4. Vai in **Studenti › Importa elenco** e carica il CSV con `email; matricola; cognome; nome; anno`.
+4. Vai in **Account studenti**, scarica il modello Excel, compilalo e caricalo. Premi **Crea gli account**.
+5. Ora gli studenti dell'elenco possono fare il primo accesso con la loro mail @unifg.it.
 
-Per provare la vista studente con la stessa mail, in **Table Editor › iscritti** cambia il tuo `ruolo` in `studente` e imposta `anno`. Poi rimettilo a `coordinatore`.
+Il modello è anche nel repository: [`modelli/elenco-studenti-2026-2027.xlsx`](../modelli/elenco-studenti-2026-2027.xlsx). Ha un foglio per anno (I anno, II anno, III anno) con le colonne Nome, Cognome, Matricola, Mail universitaria.
 
 ## 6. Dopo le prove: Brevo per mandare i codici a tutti
 Da fare prima di aprire l'accesso agli studenti:

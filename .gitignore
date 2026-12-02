@@ -4,3 +4,5 @@
 *.doc
 *.docx
 .claude/
+# eccezione: i modelli vuoti (senza dati) vanno pubblicati
+!modelli/*.xlsx

@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Titillium+Web:wght@400;600;700&display=swap">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="dati.js"></script>
 <style>
 /* Layout da portale sanitario pubblico: barra istituzionale sottile, intestazione bianca, menu orizzontale, briciole di pane, contenuto a schede.
@@ -612,7 +613,7 @@ const I = {
 };
 // Menu corti: etichette di una o due parole. "Idee e sviluppi" resta raggiungibile dal fondo della Panoramica.
 const NAV = {
-  coord:[["panoramica","Panoramica","grid"],["assegnazione","Assegnazione","sliders"],["presenze","Presenze","qr"],["studenti","Studenti","people"],["reparti","Reparti","hosp"],["calendario","Calendario","cal"],["messaggi","Messaggi","chat"]],
+  coord:[["panoramica","Panoramica","grid"],["assegnazione","Assegnazione","sliders"],["presenze","Presenze","qr"],["studenti","Studenti","people"],["account","Account studenti","people"],["reparti","Reparti","hosp"],["calendario","Calendario","cal"],["messaggi","Messaggi","chat"]],
   caposala:[["qr","QR presenze","qr"]],
   stud:[["home","Home","home"],["presenze","Presenze","qr"],["percorso","Percorso","route"],["preferenze","Preferenze","hosp"],["messaggi","Messaggi","chat"]]
 };
@@ -796,66 +797,99 @@ function stepReview(){
   </div>`;
 }
 
-// ---- Importazione dell'elenco studenti (CSV da Excel) nel database ----
-// Colonne nella prima riga: email, matricola, cognome, nome, anno. Separatore ; oppure , (Excel italiano usa ;).
-function leggiCSV(txt){
+// ---- Account studenti: il coordinatore carica l'Excel dell'anno accademico e crea gli account ----
+// File: un foglio per anno di corso ("I anno", "II anno", "III anno") con le colonne Nome, Cognome, Matricola, Mail universitaria.
+// L'account vero (auth) nasce al primo accesso con il codice, ma solo per chi è stato caricato qui (regola nel database).
+const MODELLO_XLSX = "modelli/elenco-studenti-2026-2027.xlsx";
+function annoDaFoglio(nome){
+  const n = String(nome).toLowerCase().replace(/[°º]/g, " ");
+  if (/\b(iii|3|terzo)\b/.test(n)) return 3;
+  if (/\b(ii|2|secondo)\b/.test(n)) return 2;
+  if (/\b(i|1|primo)\b/.test(n)) return 1;
+  return null;
+}
+// Controlla una riga; restituisce il motivo dell'errore oppure ""
+function erroreRiga(r, visti){
+  return !MAIL_ATENEO.test(r.email) ? "mail mancante o non @unifg.it" : visti.has(r.email) ? "mail ripetuta nel file"
+    : !r.cognome || !r.nome ? "manca nome o cognome" : !r.matricola ? "manca la matricola" : !r.anno ? "anno non valido" : "";
+}
+function leggiTabella(rows, anno, etichetta, visti, ok, err){
+  const h = (rows[0] || []).map(x => String(x).trim().toLowerCase());
+  const col = (...k) => h.findIndex(x => k.some(n => x === n || x.startsWith(n)));
+  const c = {nome:col("nome"), cognome:col("cognome"), matricola:col("matricola"), email:col("mail","e-mail","email"), anno:col("anno")};
+  const manca = ["nome","cognome","matricola","email"].filter(k => c[k] < 0);
+  if (manca.length) return err.push(`${etichetta}: nella prima riga mancano le colonne ${manca.join(", ").replace("email","mail universitaria")}.`);
+  const ANNO = {"1":1,"i":1,"primo":1,"2":2,"ii":2,"secondo":2,"3":3,"iii":3,"terzo":3};
+  rows.slice(1).forEach((v, i) => {
+    if (!v.join("").trim()) return;   // righe vuote ignorate
+    const a = anno || ANNO[String(v[c.anno] ?? "").toLowerCase().replace(/[°º]/g,"").replace(/\s*anno$/,"").trim()];
+    const r = {email:String(v[c.email]||"").trim().toLowerCase(), matricola:String(v[c.matricola]||"").trim(),
+               cognome:String(v[c.cognome]||"").trim(), nome:String(v[c.nome]||"").trim(), anno:a, ruolo:"studente"};
+    const p = erroreRiga(r, visti);
+    if (p) err.push(`${etichetta}, riga ${i+2}: ${p}`); else { visti.add(r.email); ok.push(r); }
+  });
+}
+function leggiExcel(buf){
+  const ok = [], err = [], visti = new Set();
+  if (!window.XLSX) return {ok, err:["Non riesco a leggere i file Excel: controlla la connessione e ricarica la pagina."]};
+  const wb = XLSX.read(buf, {type:"array"});
+  let fogli = 0;
+  wb.SheetNames.forEach(nome => {
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets[nome], {header:1, raw:false, defval:""});
+    const anno = annoDaFoglio(nome);
+    if (!anno) return;   // es. foglio "Istruzioni"
+    fogli++;
+    leggiTabella(rows, anno, `Foglio "${nome}"`, visti, ok, err);
+  });
+  if (!fogli) err.unshift('Nel file non c\'è nessun foglio chiamato "I anno", "II anno" o "III anno". Usa il modello.');
+  return {ok, err};
+}
+function leggiCSV(txt){   // alternativa: CSV con colonna "anno"
   const righe = txt.replace(/^﻿/,"").split(/\r?\n/).filter(l=>l.trim());
   if (!righe.length) return {ok:[], err:["Il file è vuoto."]};
   const sep = righe[0].split(";").length >= righe[0].split(",").length ? ";" : ",";
-  const cel = l => l.split(sep).map(c=>c.trim().replace(/^"|"$/g,"").trim());
-  const h = cel(righe[0]).map(x=>x.toLowerCase());
-  const col = (...nomi) => h.findIndex(x=>nomi.some(n=>x===n || x.startsWith(n)));
-  const c = {email:col("email","e-mail","mail"), matricola:col("matricola"), cognome:col("cognome"), nome:col("nome"), anno:col("anno")};
-  const manca = Object.entries(c).filter(([,i])=>i<0).map(([k])=>k);
-  if (manca.length) return {ok:[], err:[`Nella prima riga mancano le colonne: ${manca.join(", ")}.`]};
-  const ANNO = {"1":1,"i":1,"primo":1,"2":2,"ii":2,"secondo":2,"3":3,"iii":3,"terzo":3};
-  const ok = [], err = [], visti = new Set();
-  righe.slice(1).forEach((l,i) => {
-    const v = cel(l), email = (v[c.email]||"").toLowerCase();
-    const anno = ANNO[(v[c.anno]||"").toLowerCase().replace(/[°º]/g,"").replace(/\s*anno$/,"").trim()];
-    const r = {email, matricola:v[c.matricola]||"", cognome:v[c.cognome]||"", nome:v[c.nome]||"", anno, ruolo:"studente"};
-    const p = !MAIL_ATENEO.test(email) ? "mail mancante o non @unifg.it" : visti.has(email) ? "mail ripetuta"
-      : !r.cognome || !r.nome ? "manca cognome o nome" : !r.matricola ? "manca la matricola" : !anno ? "anno non valido (usa 1, 2 o 3)" : "";
-    if (p) err.push(`Riga ${i+2}: ${p}`); else { visti.add(email); ok.push(r); }
-  });
+  const rows = righe.map(l => l.split(sep).map(x=>x.trim().replace(/^"|"$/g,"").trim()));
+  const ok = [], err = [];
+  leggiTabella(rows, null, "File", new Set(), ok, err);
   return {ok, err};
 }
-function importView(){
-  const imp = st.imp, puo = st.real?.ruolo === "coordinatore";
-  return `<div class="card narrow" style="display:flex;flex-direction:column;gap:16px">
-    <div class="card-h" style="margin:0"><div><h2>Importa l'elenco degli studenti</h2><p class="muted small">Chi è nell'elenco potrà accedere con la sua mail @unifg.it e il codice.</p></div><button class="btn ghost sm" data-action="importa-chiudi">← Torna all'elenco</button></div>
-    ${puo ? "" : `<p class="chip bad" style="white-space:normal">Il caricamento nel database funziona solo dopo l'accesso con la mail d'ateneo come coordinatore. In demo puoi solo provare la lettura del file.</p>`}
+C.account = () => {
+  const imp = st.imp, puo = st.real?.ruolo === "coordinatore", db = st.iscrittiDb || [];
+  const perAnno = a => imp.ok.filter(r=>r.anno===a).length;
+  return `<div class="card" style="display:flex;flex-direction:column;gap:16px">
+    <div><h2>Crea gli account degli studenti</h2><p class="muted" style="margin-top:4px">Carica il file Excel dell'anno accademico. Per ogni riga viene creato l'account dello studente: <b>solo dopo</b> lo studente può fare il primo accesso con la sua mail @unifg.it e il codice.</p></div>
+    ${puo ? "" : `<p class="chip bad" style="white-space:normal">Gli account si creano davvero solo con l'accesso reale del coordinatore. In demo puoi provare la lettura del file, ma niente viene salvato.</p>`}
     <ol class="steps">
-      <li><span><b>Prepara il file in Excel</b>Nella prima riga scrivi le colonne <span class="token">email</span> <span class="token">matricola</span> <span class="token">cognome</span> <span class="token">nome</span> <span class="token">anno</span> (anno = 1, 2 o 3).</span></li>
-      <li><span><b>Salva come CSV</b>File › Salva con nome › "CSV UTF-8".</span></li>
-      <li><span><b>Caricalo qui</b>Controlla l'anteprima e premi "Carica nel database". Chi è già presente viene aggiornato.</span></li>
+      <li><span><b>Scarica il modello vuoto</b><a href="${MODELLO_XLSX}" download>elenco-studenti-2026-2027.xlsx</a>: un foglio per anno di corso, con le colonne Nome, Cognome, Matricola, Mail universitaria.</span></li>
+      <li><span><b>Compilalo</b>Una riga per studente, nel foglio del suo anno. Non cambiare il nome dei fogli né la prima riga.</span></li>
+      <li><span><b>Caricalo qui e controlla l'anteprima</b>Poi premi "Crea gli account". Se ricarichi il file, chi c'era già viene aggiornato (ad esempio per il passaggio d'anno).</span></li>
     </ol>
-    <div class="imp-drop">
-      <label class="flabel" for="imp-file">File CSV</label><input type="file" id="imp-file" accept=".csv,text/csv">
-      <label class="flabel" for="imp-text">…oppure incolla qui le righe copiate da Excel</label>
-      <textarea id="imp-text" placeholder="email;matricola;cognome;nome;anno&#10;mario.rossi@unifg.it;123456;Rossi;Mario;1"></textarea>
-      <button class="btn ghost sm" data-action="imp-leggi">Leggi il testo incollato</button>
-    </div>
+    <div class="imp-drop"><label class="flabel" for="imp-file">File Excel compilato</label><input type="file" id="imp-file" accept=".xlsx,.xls,.csv"></div>
     ${imp ? `<div class="dsec"><h3>Anteprima</h3>
-      <div class="chips"><span class="chip ok">${imp.ok.length} righe valide</span>${imp.err.length?`<span class="chip bad">${imp.err.length} righe con errori</span>`:""}</div>
-      ${imp.err.length ? `<ul class="glist small">${imp.err.slice(0,8).map(e=>`<li>${esc(e)}</li>`).join("")}${imp.err.length>8?`<li class="muted">… e altre ${imp.err.length-8}</li>`:""}</ul>` : ""}
-      ${imp.ok.length ? `<div class="tbl-wrap"><table><thead><tr><th>Mail</th><th>Matricola</th><th>Cognome e nome</th><th>Anno</th></tr></thead><tbody>
-        ${imp.ok.slice(0,6).map(r=>`<tr><td class="small">${esc(r.email)}</td><td class="num">${esc(r.matricola)}</td><td>${esc(r.cognome)} ${esc(r.nome)}</td><td>${ANNI[r.anno].label}</td></tr>`).join("")}</tbody></table></div>
-        ${imp.ok.length>6?`<p class="small muted">… e altri ${imp.ok.length-6}.</p>`:""}` : ""}
-      <div class="btn-row"><button class="btn" data-action="imp-carica" ${puo && imp.ok.length ? "" : "disabled"}>Carica ${imp.ok.length} studenti nel database</button></div>
+      <div class="chips"><span class="chip ok">${imp.ok.length} studenti pronti</span>${[1,2,3].map(a=>perAnno(a)?`<span class="chip">${ANNI[a].label}: ${perAnno(a)}</span>`:"").join("")}${imp.err.length?`<span class="chip bad">${imp.err.length} righe da correggere</span>`:""}</div>
+      ${imp.err.length ? `<p class="small err">Queste righe non verranno caricate: correggile nel file e ricaricalo.</p><ul class="glist small">${imp.err.slice(0,10).map(e=>`<li>${esc(e)}</li>`).join("")}${imp.err.length>10?`<li class="muted">… e altre ${imp.err.length-10}</li>`:""}</ul>` : ""}
+      ${imp.ok.length ? `<div class="tbl-wrap"><table><thead><tr><th>Cognome e nome</th><th>Matricola</th><th>Mail universitaria</th><th>Anno</th></tr></thead><tbody>
+        ${imp.ok.slice(0,8).map(r=>`<tr><td>${esc(r.cognome)} ${esc(r.nome)}</td><td class="num">${esc(r.matricola)}</td><td class="small">${esc(r.email)}</td><td>${ANNI[r.anno].label}</td></tr>`).join("")}</tbody></table></div>
+        ${imp.ok.length>8?`<p class="small muted">… e altri ${imp.ok.length-8}.</p>`:""}` : ""}
+      <div class="btn-row"><button class="btn" data-action="imp-carica" ${puo && imp.ok.length ? "" : "disabled"}>Crea ${imp.ok.length} account</button><button class="btn ghost" data-action="imp-annulla">Annulla</button></div>
     </div>` : ""}
-  </div>`;
-}
+  </div>
+  ${puo ? `<div class="card"><div class="card-h"><h2>Account creati</h2><span class="muted small">${db.length} in totale</span></div>
+    ${db.length ? `<div class="tiles">${[1,2,3].map(a=>{const L=db.filter(r=>r.anno===a); return `<div class="tile"><span class="label">${ANNI[a].label}</span><span class="v num">${L.length}</span><span class="s">${L.filter(r=>r.user_id).length} hanno già fatto il primo accesso</span></div>`;}).join("")}</div>
+      <details class="more" style="margin-top:12px"><summary>Vedi l'elenco completo</summary><div class="tbl-wrap" style="margin-top:10px"><table><thead><tr><th>Cognome e nome</th><th>Matricola</th><th>Mail</th><th>Anno</th><th>Stato</th></tr></thead><tbody>
+        ${db.slice().sort((x,y)=>x.anno-y.anno || x.cognome.localeCompare(y.cognome)).map(r=>`<tr><td>${esc(r.cognome)} ${esc(r.nome)}</td><td class="num">${esc(r.matricola||"")}</td><td class="small">${esc(r.email)}</td><td>${ANNI[r.anno]?.label||"—"}</td><td>${r.user_id?'<span class="chip ok">Attivo</span>':'<span class="chip">In attesa del primo accesso</span>'}</td></tr>`).join("")}
+      </tbody></table></div></details>` : `<p class="muted">Nessun account ancora: carica il file Excel qui sopra.</p>`}
+  </div>` : ""}`;
+};
 async function caricaNelDatabase(){
   const righe = st.imp.ok.filter(r => r.email !== st.real.email);   // mai declassare il coordinatore a studente
   const { error } = await sb.from("iscritti").upsert(righe, { onConflict:"email" });
-  if (error) return toast("Caricamento non riuscito: " + error.message);
+  if (error) { render(); return toast("Creazione non riuscita: " + error.message); }
   await caricaIscritti();
-  st.imp = null; st.importa = false; render();
-  toast(`${righe.length} studenti caricati. Ora possono accedere con la loro mail.`);
+  st.imp = null; render();
+  toast(`${righe.length} account creati o aggiornati. Ora gli studenti possono fare il primo accesso.`);
 }
 C.studenti = () => {
-  if (st.importa) return importView();
   const R = assignment(), Y = SY(), daSegnare = Y.filter(s=>!s.erasmus && !reqOk(s)).length;
   const q = (st.q||"").trim().toLowerCase(), f = st.sfilt || "all";
   const FILTRI = {all:["Tutti", ()=>true], req:["Requisiti mancanti", s=>!s.erasmus && !reqOk(s)], senza:["Senza reparto", s=>!s.erasmus && !R.find(x=>x.s===s)?.w], dati:["Dati da completare", s=>s.media==null || !s.com]};
@@ -863,7 +897,7 @@ C.studenti = () => {
   if (!L.some(s=>s.id===st.sel)) st.sel = L[0]?.id || Y[0]?.id;
   return `<div class="stud">
     <div class="card">
-      <div class="card-h"><h2>${Y.length} studenti</h2><div class="btn-row"><button class="btn ghost" data-action="importa">Importa elenco</button><button class="btn" data-action="new-stud">+ Aggiungi studente</button></div></div>
+      <div class="card-h"><h2>${Y.length} studenti</h2><div class="btn-row"><button class="btn ghost" data-go="account">Crea account da Excel</button><button class="btn" data-action="new-stud">+ Aggiungi studente</button></div></div>
       ${daSegnare ? `<div class="why" style="margin-bottom:12px">${st.confirmReq
         ? `<span><b>Segnare visita, corso sicurezza e laboratori come completi per tutti i ${daSegnare} studenti che hanno requisiti mancanti?</b> Fallo solo dopo aver controllato la documentazione.</span><div class="btn-row"><button class="btn sm" data-action="req-all">Sì, segna completi</button><button class="btn ghost sm" data-action="req-all-no">Annulla</button></div>`
         : `<span><b>${daSegnare} studenti</b> hanno requisiti mancanti o da verificare: finché non li segni non vengono assegnati.</span><div><button class="btn ghost sm" data-action="req-all-ask">Segna completi per tutti</button></div>`}</div>` : ""}
@@ -1300,6 +1334,7 @@ function guideView(){
         "<b>Non ho avuto la mia preferenza</b>: prima viene un reparto che non hai mai fatto e adatto al tuo anno."]))]],
     coord:["Coordinatore", [
       card("1. Prima del periodo", ol([
+        "<b>Account studenti</b>: scarica il modello Excel, compila un foglio per anno (Nome, Cognome, Matricola, Mail universitaria) e caricalo. Solo dopo gli studenti possono accedere.",
         "<b>Calendario</b>: inserisci periodi e sessioni d'esame; il portale segnala durate fuori da 4–6 settimane e sovrapposizioni con gli esami.",
         "<b>Studenti</b>: spunta i requisiti, inserisci media, domicilio e tirocini già svolti. Scegli l'anno con i pulsanti in alto.",
         "<b>Reparti</b>: controlla Guide e posti (ogni Guida = 2 posti)."])),
@@ -1345,7 +1380,8 @@ const otpErr = t => { const el = $("o-err"); if (el){ el.textContent = t; el.hid
 const otpBusy = (on, txt) => { const b = document.querySelector('[data-form="otp"] button[type=submit]'); if (b){ b.disabled = on; if (txt) b.textContent = txt; } };
 async function otpInvia(){
   const email = $("o-mail").value.trim().toLowerCase();
-  if (!MAIL_ATENEO.test(email)) return otpErr("Usa la tua mail d'ateneo: deve finire con @unifg.it.");
+  // Qui si controlla solo che sia una mail: chi può entrare (studenti @unifg.it, coordinatore con la sua mail) lo decide il database
+  if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(email)) return otpErr("Scrivi una mail valida, ad esempio nome.cognome@unifg.it.");
   if (!sb) return otpErr("Il servizio di accesso non è raggiungibile. Controlla la connessione e riprova.");
   otpBusy(true, "Invio in corso…");
   const { error } = await sb.auth.signInWithOtp({ email, options:{ shouldCreateUser:true } });
@@ -1374,7 +1410,7 @@ function unisciIscritti(rows){
 }
 async function caricaIscritti(){
   const { data, error } = await sb.from("iscritti").select("*").eq("ruolo","studente");
-  if (!error) unisciIscritti(data || []);
+  if (!error){ st.iscrittiDb = data || []; unisciIscritti(st.iscrittiDb); }
   return error;
 }
 async function entraConSessione(session, nuovo){
@@ -1403,8 +1439,8 @@ function loginView(){
     <div><h1>Accedi al portale tirocini</h1><p class="muted" style="margin-top:6px">Corso di Laurea in Infermieristica · ospedali di Barletta, Andria e Bisceglie.</p></div>
     <div class="otp-grid">
       ${st.otp.step==="mail" ? `<form class="card login-form otp" data-form="otp" novalidate>
-        <div><p class="label">Studenti e coordinatore</p><h2>Accedi con la mail d'ateneo</h2></div>
-        <div class="field"><label for="o-mail">Mail istituzionale</label><input id="o-mail" type="email" inputmode="email" autocomplete="email" placeholder="nome.cognome@unifg.it" value="${esc(st.otp.email)}"></div>
+        <div><p class="label">Studenti e coordinatore</p><h2>Accedi con la tua mail</h2></div>
+        <div class="field"><label for="o-mail">Mail (studenti: quella @unifg.it)</label><input id="o-mail" type="email" inputmode="email" autocomplete="email" placeholder="nome.cognome@unifg.it" value="${esc(st.otp.email)}"></div>
         <p class="err" id="o-err" hidden></p>
         <button class="btn wide" type="submit">Inviami il codice</button>
         <p class="muted small">Ti mandiamo un codice di accesso: non serve nessuna password.</p>
@@ -1490,7 +1526,7 @@ function render(){
   $("period").textContent = st.role==="coord" && st.view==="calendario" ? "Tutti e tre gli anni · a.a. 2026/27"
     : `${st.role==="caposala" ? "" : ANNI[st.role==="coord" ? st.anno : student(st.me).anno].label + " · "}Periodo in corso: ${PERIODO}`;
   // il selettore dell'anno serve solo al coordinatore, e non nelle pagine che valgono per tutti gli anni
-  $("anni-box").hidden = st.role!=="coord" || ["calendario","messaggi","idee"].includes(st.view);
+  $("anni-box").hidden = st.role!=="coord" || ["calendario","messaggi","idee","account"].includes(st.view);
   $("anni").innerHTML = Object.entries(ANNI).map(([k,a])=>`<button data-action="anno" data-v="${k}" aria-pressed="${+k===st.anno}">${a.label} <span class="num muted">${S.filter(s=>s.anno===+k).length}</span></button>`).join("");
   $("title").textContent = label;
   // dopo il ridisegno rimette il focus sullo stesso controllo (tastiera e lettori di schermo)
@@ -1521,10 +1557,8 @@ document.addEventListener("click", e => {
     case "req-all-no": st.confirmReq = false; render(); break;
     case "req-all": { const L = SY().filter(s=>!s.erasmus && !reqOk(s)); L.forEach(s => REQ.forEach(([k]) => s.req[k] = true)); st.confirmReq = false; render(); toast(`Requisiti segnati come completi per ${L.length} studenti.`); break; }
     case "sfilt": st.sfilt = act.dataset.v; render(); break;
-    case "importa": st.importa = true; st.imp = null; render(); scrollTo({top:0}); break;
-    case "importa-chiudi": st.importa = false; render(); break;
-    case "imp-leggi": st.imp = leggiCSV($("imp-text").value); render(); break;
-    case "imp-carica": act.disabled = true; act.textContent = "Caricamento…"; caricaNelDatabase().catch(e => toast("Caricamento non riuscito: " + e.message)); break;
+    case "imp-annulla": st.imp = null; render(); break;
+    case "imp-carica": act.disabled = true; act.textContent = "Creazione in corso…"; caricaNelDatabase().catch(e => { render(); toast("Creazione non riuscita: " + e.message); }); break;
     case "rep-h": st.repH = act.dataset.v; render(); break;
     case "ptab": st.ptab = act.dataset.v; render(); break;
     case "vai": st.view = act.dataset.goTo;
@@ -1592,7 +1626,12 @@ document.addEventListener("change", e => {
   else if (t.id==="day"){ st.day = t.value; render(); }
   else if (t.id==="qr-ward"){ st.qrWard = t.value; render(); }
   else if (t.id==="l-anno"){ st.loginAnno = +t.value; render(); $("l-stud").focus(); }
-  else if (t.id==="imp-file" && t.files[0]){ const fr = new FileReader(); fr.onload = () => { st.imp = leggiCSV(String(fr.result)); render(); }; fr.onerror = () => toast("Non riesco a leggere il file."); fr.readAsText(t.files[0]); }
+  else if (t.id==="imp-file" && t.files[0]){
+    const f = t.files[0], csv = /\.csv$/i.test(f.name), fr = new FileReader();
+    fr.onload = () => { try { st.imp = csv ? leggiCSV(String(fr.result)) : leggiExcel(new Uint8Array(fr.result)); } catch { st.imp = {ok:[], err:["Il file non è un Excel valido. Usa il modello e salvalo come .xlsx."]}; } render(); };
+    fr.onerror = () => toast("Non riesco a leggere il file.");
+    csv ? fr.readAsText(f) : fr.readAsArrayBuffer(f);
+  }
 });
 document.addEventListener("submit", e => {
   e.preventDefault();

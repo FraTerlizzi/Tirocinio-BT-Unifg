@@ -2,8 +2,9 @@
 -- Da incollare in Supabase › SQL Editor › New query › Run. Si può rieseguire senza danni.
 
 -- 1) Elenco delle persone autorizzate ad accedere (lo carica il coordinatore)
+--    Studenti: solo mail @unifg.it. Coordinatore: la sua mail di lavoro (es. ASL BAT), inserita a mano qui sotto.
 create table if not exists public.iscritti (
-  email      text primary key check (email = lower(email) and email like '%@unifg.it'),
+  email      text primary key,
   ruolo      text not null default 'studente' check (ruolo in ('studente','coordinatore')),
   cognome    text not null,
   nome       text not null,
@@ -14,6 +15,10 @@ create table if not exists public.iscritti (
   constraint studente_con_anno check (ruolo = 'coordinatore' or anno is not null)
 );
 alter table public.iscritti enable row level security;
+-- Regola sulla mail (riscritta ogni volta, così vale anche se lo script era già stato eseguito)
+alter table public.iscritti drop constraint if exists iscritti_email_check;
+alter table public.iscritti add constraint iscritti_email_check
+  check (email = lower(email) and (email like '%@unifg.it' or ruolo = 'coordinatore'));
 
 -- 2) Chi è coordinatore (usata dalle regole qui sotto)
 create or replace function public.e_coordinatore() returns boolean
@@ -39,13 +44,15 @@ create policy "coordinatore modifica" on public.iscritti for update to authentic
 create policy "coordinatore elimina" on public.iscritti for delete to authenticated
   using (public.e_coordinatore() and email <> lower(auth.jwt() ->> 'email'));  -- non può cancellare sé stesso
 
--- 4) Solo una mail @unifg.it presente nell'elenco può creare un account (blocca tutti gli altri)
+-- 4) L'account si crea solo per chi è nell'elenco: studenti con mail @unifg.it, oppure il coordinatore.
+--    Finché il coordinatore non carica l'Excel, nessuno studente può fare il primo accesso.
 create or replace function public.solo_iscritti() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
-  if new.email is null
-     or lower(new.email) not like '%@unifg.it'
-     or not exists (select 1 from public.iscritti where email = lower(new.email)) then
+  if new.email is null or not exists (
+       select 1 from public.iscritti
+       where email = lower(new.email)
+         and (ruolo = 'coordinatore' or email like '%@unifg.it')) then
     raise exception 'Mail non autorizzata';
   end if;
   return new;
@@ -65,7 +72,7 @@ drop trigger if exists collega_iscritto on auth.users;
 create trigger collega_iscritto after insert on auth.users
   for each row execute function public.collega_iscritto();
 
--- 6) IL COORDINATORE: sostituisci la mail qui sotto con quella vera (deve finire con @unifg.it), poi esegui.
+-- 6) IL COORDINATORE: sostituisci la mail qui sotto con quella vera di Michele Massaro (ASL BAT), tutta in minuscolo, poi esegui.
 insert into public.iscritti (email, ruolo, cognome, nome)
-values ('nome.cognome@unifg.it', 'coordinatore', 'Massaro', 'Michele')
+values ('mail.del.coordinatore@esempio.it', 'coordinatore', 'Massaro', 'Michele')
 on conflict (email) do update set ruolo = 'coordinatore';
