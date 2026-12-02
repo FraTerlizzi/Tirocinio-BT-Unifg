@@ -16,6 +16,7 @@ Prototipo di portale per organizzare i tirocini del **Corso di Laurea in Infermi
   - livelli di complessità dei reparti (1 base, 2 intermedio, 3 area critica): il I anno va solo al livello 1, il II fino al 2, il III fino al 3. La classificazione è una proposta da validare;
   - requisiti per studente (visita di sorveglianza sanitaria, corso sicurezza, laboratori propedeutici): chi non li ha non viene assegnato;
   - gestione studenti;
+  - **tirocini svolti** (II e III anno): i reparti già fatti di ogni studente, fino a 15 caselle (Reparto 1, Reparto 2…), da inserire a mano o con un file Excel scaricato dal portale già compilato con gli studenti. L'assegnazione non ripete i reparti già fatti e fa scegliere prima chi ha più reparti da fare. Il I anno parte da zero; a ogni assegnazione pubblicata il reparto si aggiunge da solo allo storico;
   - reparti con Guide e posti;
   - presenze con QR e monte ore annuale;
   - messaggi.
@@ -25,7 +26,7 @@ Le regole (assegnazione, rapporto Guida-studente 1:2, debito orario del 10%, ecc
 
 ## Accesso reale (in costruzione)
 Studenti e coordinatore entrano con la **mail @unifg.it** e un **codice** ricevuto per mail (Supabase, regione UE). Entra solo chi è nell'elenco caricato dal coordinatore da *Studenti › Importa elenco*.
-- Database e regole di sicurezza: [`supabase/01_accesso.sql`](supabase/01_accesso.sql).
+- Database e regole di sicurezza: [`supabase/01_accesso.sql`](supabase/01_accesso.sql) (accesso) e [`supabase/02_tirocini_svolti.sql`](supabase/02_tirocini_svolti.sql) (tirocini svolti: lo studente vede solo i suoi, il coordinatore tutti).
 - Configurazione passo passo: [`docs/configurazione-supabase.md`](docs/configurazione-supabase.md).
 - La demo con dati di esempio resta disponibile da "Esplora la demo".
 

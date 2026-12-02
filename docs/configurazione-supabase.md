@@ -14,6 +14,16 @@ Lo script crea:
 - le regole per cui **ognuno vede solo il proprio profilo**, mentre il coordinatore vede e gestisce tutti;
 - un blocco per cui un account si crea **solo** per chi è nell'elenco: studenti con mail @unifg.it, oppure il coordinatore. Finché il coordinatore non carica l'Excel, nessuno studente può entrare.
 
+## 1b. Tabella dei tirocini svolti
+Sempre in **SQL Editor › New query**: copia tutto [`supabase/02_tirocini_svolti.sql`](../supabase/02_tirocini_svolti.sql), incollalo e premi **Run** (dopo lo script 1). Non c'è niente da modificare.
+
+Lo script crea:
+- la tabella **tirocini_svolti**: per ogni studente le caselle Reparto 1…15 con l'ospedale;
+- le regole per cui **lo studente legge solo i propri tirocini** e il coordinatore legge e modifica tutti;
+- la funzione **salva_storico**, che il portale usa per salvare lo storico (dal file Excel, dalla scheda dello studente o alla pubblicazione dell'assegnazione) tutto in una volta: se qualcosa va storto non si perde niente.
+
+Finché lo script non è eseguito il portale funziona lo stesso, ma lo storico resta solo nella pagina.
+
 ## 2. Fai mandare un codice invece di un link
 Menu **Authentication › Emails** (in alcune versioni *Email Templates*). Modifica **due** modelli: **Magic Link** e **Confirm signup**. Il primo accesso usa "Confirm signup", quelli successivi "Magic Link".
 
@@ -47,6 +57,7 @@ Il servizio mail incluso in Supabase manda **al massimo 2 mail all'ora** e **sol
 3. Inserisci il codice: entri come **coordinatore**.
 4. Vai in **Account studenti**, scarica il modello Excel, compilalo e caricalo. Premi **Crea gli account**.
 5. Ora gli studenti dell'elenco possono fare il primo accesso con la loro mail @unifg.it.
+6. Vai in **Tirocini svolti**, scegli II o III anno, scarica l'elenco (`tirocini-svolti.xlsx`, già compilato con gli studenti), riempi le caselle Reparto 1, Reparto 2… e ricaricalo. Lo storico viene salvato nel database.
 
 Il modello è anche nel repository: [`modelli/elenco-studenti-2026-2027.xlsx`](../modelli/elenco-studenti-2026-2027.xlsx). Ha un foglio per anno (I anno, II anno, III anno) con le colonne Nome, Cognome, Matricola, Mail universitaria.
 
@@ -58,5 +69,5 @@ Da fare prima di aprire l'accesso agli studenti:
 4. **Authentication › Rate Limits**: alza "emails per hour", ad esempio a 150, il giorno in cui accedono tutti.
 
 ## Cosa NON c'è ancora (fase successiva)
-In questa fase sono **reali** l'accesso e l'elenco degli studenti. Requisiti, assegnazioni, presenze e messaggi restano per ora nella pagina e si azzerano ricaricando: verranno spostati nel database nella fase successiva.
+In questa fase sono **reali** l'accesso, l'elenco degli studenti e i tirocini svolti. Requisiti, assegnazioni, presenze e messaggi restano per ora nella pagina e si azzerano ricaricando: verranno spostati nel database nella fase successiva.
 L'accesso dell'Incarico di Funzione Amministrativa è ancora dimostrativo.

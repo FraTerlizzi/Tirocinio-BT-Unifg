@@ -489,20 +489,25 @@ const tm = s => +s.slice(0,2)*60 + +s.slice(3,5);
 // ================= Algoritmo di assegnazione =================
 // shortcut: linea d'aria x1.25 come stima della strada; per il progetto reale usare tempi di percorrenza (API mezzi pubblici)
 const km = (s,h) => { if (!COM[s.com]) return null; const [x,y] = COM[s.com]; return Math.round(Math.hypot(x-H[h].x, y-H[h].y)*1.25); };
-const livelli = s => s.hist.map(([a])=>LIV[a]).join(" · ") || "—";
+// Storico: hist = [[reparto, ospedale|null, periodo?], ...], al massimo 15 caselle (Reparto 1…15).
+// Il reparto pubblicato per il periodo in corso entra nello storico con periodo = ORA, ma l'algoritmo
+// del periodo in corso guarda solo i tirocini precedenti, altrimenti l'assegnazione cambierebbe dopo la pubblicazione.
+const ORA = DAYS[0], MAX_STORICO = 15;
+const prima = s => s.hist.filter(h => h[2] !== ORA);
+const livelli = s => prima(s).map(([a])=>LIV[a]).join(" · ") || "—";
 // Consensus 2025: 5–6 esperienze nel triennio, in contesti diversi (conta anche il reparto del periodo in corso)
 function esperienze(s){
-  const r = mine(s.id), aree = [...s.hist.map(h=>h[0]), ...(r?.w ? [r.w.a] : [])];
+  const r = mine(s.id), aree = [...prima(s).map(h=>h[0]), ...(r?.w ? [r.w.a] : [])];
   const doppi = aree.length - new Set(aree).size;
   return `${aree.length} di 5–6${doppi ? ` · ${doppi} reparto ripetuto` : aree.length ? " · tutte in reparti diversi" : ""}`;
 }
 const AREAS = [...new Set(WARDS.map(w=>w.a))];
-const need = s => AREAS.filter(a => !s.hist.some(h=>h[0]===a)).length / AREAS.length;
+const need = s => AREAS.filter(a => !prima(s).some(h=>h[0]===a)).length / AREAS.length;
 // Punteggio di un reparto per uno studente, nell'ordine delle linee guida 2025:
 // bisogni di apprendimento (reparto mai fatto 50, complessità piena dell'anno 15, contesto nuovo 10) valgono sempre più delle preferenze (max 30).
 // I reparti di livello superiore all'anno di corso sono esclusi (adatto = false).
 function fit(s,w,W){
-  const d = km(s,w.h), done = s.hist.some(h=>h[0]===w.a), seen = s.hist.some(h=>h[1]===w.h);
+  const p = prima(s), d = km(s,w.h), done = p.some(h=>h[0]===w.a), seen = p.some(h=>h[1]===w.h);
   const liv = LIV[w.a], adatto = liv <= s.anno, pieno = liv === s.anno;   // pieno = complessità proprio dell'anno
   const near = d==null ? 0.5 : 1-Math.min(d,60)/60;   // domicilio non indicato: punteggio neutro
   const prefIdx = s.pref.findIndex(p => p===w.id || p===w.h), prefScore = prefIdx<0 ? 0 : [1,.7,.4][prefIdx];
@@ -613,7 +618,7 @@ const I = {
 };
 // Menu corti: etichette di una o due parole. "Idee e sviluppi" resta raggiungibile dal fondo della Panoramica.
 const NAV = {
-  coord:[["panoramica","Panoramica","grid"],["assegnazione","Assegnazione","sliders"],["presenze","Presenze","qr"],["studenti","Studenti","people"],["account","Account studenti","people"],["reparti","Reparti","hosp"],["calendario","Calendario","cal"],["messaggi","Messaggi","chat"]],
+  coord:[["panoramica","Panoramica","grid"],["assegnazione","Assegnazione","sliders"],["presenze","Presenze","qr"],["studenti","Studenti","people"],["storico","Tirocini svolti","route"],["account","Account studenti","people"],["reparti","Reparti","hosp"],["calendario","Calendario","cal"],["messaggi","Messaggi","chat"]],
   caposala:[["qr","QR presenze","qr"]],
   stud:[["home","Home","home"],["presenze","Presenze","qr"],["percorso","Percorso","route"],["preferenze","Preferenze","hosp"],["messaggi","Messaggi","chat"]]
 };
@@ -627,7 +632,7 @@ C.panoramica = () => {
   const nuovi = ok.filter(r=>!r.f.done).length;
   const oggi = A.filter(a=>a.d===TODAY && ids.has(a.sid));
   const lastDay = PAST[PAST.length-1];
-  const nBlocc = attivi.filter(s=>!reqOk(s)).length, nCal = PERIODI.filter(p=>controlliPeriodo(p).length).length;
+  const nStor = attivi.filter(s=>!prima(s).length).length, nBlocc = attivi.filter(s=>!reqOk(s)).length, nCal = PERIODI.filter(p=>controlliPeriodo(p).length).length;
   const u = used(R), casi = R.filter(r=>!r.blocked && issues(r,u).length).length;
   const pub = st.pub[st.anno], pubOk = pub && pub.sig === sig();
   const usciteMancanti = A.filter(a=>!a.out && a.d<TODAY && ids.has(a.sid)).length;
@@ -636,6 +641,7 @@ C.panoramica = () => {
   const n = (x, uno, tanti) => `<b>${x} ${x===1 ? uno : tanti}</b>`;
   const todo = [
     nCal && [`${n(nCal,"periodo","periodi")} del calendario non rispetta${nCal===1?"":"no"} le regole (durata o esami).`, "Correggi", "calendario"],
+    st.anno>1 && nStor && [`${n(nStor,"studente","studenti")} del ${ANNI[st.anno].label} senza tirocini svolti caricati: per l'assegnazione tutti i reparti risultano nuovi.`, "Carica i tirocini", "storico"],
     nBlocc && [`${n(nBlocc,"studente","studenti")} del ${ANNI[st.anno].label} senza requisiti: non ${nBlocc===1?"può":"possono"} essere ${nBlocc===1?"assegnato":"assegnati"}.`, "Segna i requisiti", "studenti", "req"],
     !pubOk && ok.length && [`L'assegnazione del ${ANNI[st.anno].label} ${pub ? "ha modifiche non pubblicate" : "non è ancora pubblicata"}: gli studenti non la vedono.`, "Vai all'assegnazione", "assegnazione"],
     casi && [`${n(casi,"caso","casi")} nella proposta di assegnazione da controllare (ripetizioni, distanza, posti).`, "Rivedi i casi", "assegnazione", "check"],
@@ -889,6 +895,142 @@ async function caricaNelDatabase(){
   st.imp = null; render();
   toast(`${righe.length} account creati o aggiornati. Ora gli studenti possono fare il primo accesso.`);
 }
+
+// ---- Tirocini svolti (II e III anno): una riga per studente, caselle Reparto 1…15 e Ospedale 1…15 ----
+// Il file si scarica già compilato con gli studenti e lo storico attuale; ricaricandolo, lo storico precedente
+// di chi ha almeno un reparto nella riga viene sostituito. Righe senza reparti: ignorate.
+const norm = t => String(t ?? "").trim().toLowerCase().replace(/\s+/g," ");
+const repartoDa = t => Object.keys(LIV).find(a => norm(a) === norm(t));
+const ospedaleDa = t => { const n = norm(t); return Object.keys(H).find(k => [k, H[k].city, H[k].n, H[k].f].some(x => norm(x) === n) || n.includes(norm(H[k].city))); };
+function scaricaStorico(){
+  if (!window.XLSX) return toast("Non riesco a creare il file Excel: controlla la connessione e ricarica la pagina.");
+  const head = ["Matricola","Mail universitaria","Cognome e nome","Anno di corso", ...Array.from({length:MAX_STORICO}, (_,i)=>[`Reparto ${i+1}`,`Ospedale ${i+1}`]).flat()];
+  const rows = S.filter(s=>s.anno>1).sort((a,b)=>a.anno-b.anno || a.n.localeCompare(b.n))
+    .map(s => [s.m||"", s.email||"", s.n, ANNI[s.anno].label, ...prima(s).flatMap(([a,h]) => [a, H[h]?.city || ""])]);
+  const ws = XLSX.utils.aoa_to_sheet([head, ...rows]);
+  ws["!cols"] = head.map((h,i) => ({wch: i===1 ? 28 : i===2 ? 24 : h.startsWith("Reparto") ? 30 : 12}));
+  const el = XLSX.utils.aoa_to_sheet([["Reparto","Livello","Ospedali dove c'è"], ...Object.keys(LIV).map(a => [a, LIV_TXT[LIV[a]], Object.keys(H).filter(h=>WARDS.some(w=>w.h===h&&w.a===a)).map(h=>H[h].city).join(", ")])]);
+  el["!cols"] = [{wch:38},{wch:26},{wch:30}];
+  const istr = XLSX.utils.aoa_to_sheet([["Come compilare"],
+    ["Una riga per studente del II e III anno. Lo studente si riconosce dalla mail o dalla matricola: non cambiarle."],
+    ["Scrivi i reparti già svolti in ordine: Reparto 1 è il primo tirocinio. Non serve riempire tutte le caselle (massimo 15)."],
+    ["Il nome del reparto deve essere scritto come nel foglio \"Elenco reparti\". Ospedale: Barletta, Andria o Bisceglie (facoltativo ma consigliato)."],
+    ["Le righe senza reparti vengono ignorate. Il I anno parte da zero e non va inserito."],
+    ["Il reparto del periodo in corso non va scritto: lo aggiunge il portale quando pubblichi l'assegnazione."]]);
+  istr["!cols"] = [{wch:110}];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Tirocini svolti");
+  XLSX.utils.book_append_sheet(wb, el, "Elenco reparti");
+  XLSX.utils.book_append_sheet(wb, istr, "Istruzioni");
+  XLSX.writeFile(wb, "tirocini-svolti.xlsx");
+}
+function leggiStorico(buf){
+  const ok = [], err = [];
+  if (!window.XLSX) return {ok, err:["Non riesco a leggere i file Excel: controlla la connessione e ricarica la pagina."], vuote:0};
+  const wb = XLSX.read(buf, {type:"array"});
+  const nome = wb.SheetNames.find(n => norm(n).startsWith("tirocini")) || wb.SheetNames[0];
+  const rows = XLSX.utils.sheet_to_json(wb.Sheets[nome], {header:1, raw:false, defval:""});
+  const h = (rows[0] || []).map(norm), col = (...k) => h.findIndex(x => k.some(n => x === n || x.startsWith(n)));
+  const c = {mail:col("mail","e-mail","email"), mat:col("matricola"), nome:col("cognome e nome","nome e cognome","studente","cognome","nome")};
+  const caselle = h.map((x,i) => [x.match(/^reparto\s*(\d+)$/)?.[1], i]).filter(([n]) => n).map(([n,i]) => [+n, i, h.findIndex(y => y.replace(/\s+/g,"") === "ospedale"+n)]).sort((a,b)=>a[0]-b[0]);
+  if (c.mail < 0 && c.mat < 0) return {ok, err:[`Foglio "${nome}": nella prima riga mancano le colonne Mail universitaria o Matricola. Usa il file scaricato da qui.`], vuote:0};
+  if (!caselle.length) return {ok, err:[`Foglio "${nome}": nella prima riga non ci sono le colonne Reparto 1, Reparto 2… Usa il file scaricato da qui.`], vuote:0};
+  // Riconoscimento: mail, poi matricola (solo se completa e unica), poi cognome e nome (se unico)
+  const unico = L => L.length === 1 ? L[0] : null;
+  const trova = (mail, mat, n) => (mail && S.find(s => norm(s.email) === mail))
+    || (mat && !mat.includes("*") && unico(S.filter(s => norm(s.m) === mat)))
+    || (n && unico(S.filter(s => norm(s.n) === n)));
+  const visti = new Map(); let vuote = 0;
+  rows.slice(1).forEach((v, i) => {
+    const riga = `Riga ${i+2}`, piene = caselle.filter(([,a,o]) => String(v[a]).trim() || (o>=0 && String(v[o]).trim()));
+    if (!v.join("").trim()) return;
+    if (!piene.length){ vuote++; return; }
+    const s = trova(norm(v[c.mail]), norm(v[c.mat]), norm(v[c.nome])), chi = String(v[c.nome] ?? v[c.mail] ?? "").trim();
+    if (!s) return err.push(`${riga}${chi ? ` (${chi})` : ""}: studente non trovato. Controlla mail o matricola.`);
+    if (s.anno === 1) return err.push(`${riga} (${s.n}): è del I anno, che parte da zero. Togli la riga.`);
+    if (visti.has(s.id)) return err.push(`${riga} (${s.n}): studente già presente alla riga ${visti.get(s.id)}.`);
+    const hist = [], prob = [];
+    piene.forEach(([n,a,o]) => {
+      const ra = String(v[a]).trim(), ro = o>=0 ? String(v[o]).trim() : "", rep = repartoDa(ra), osp = ro ? ospedaleDa(ro) : null;
+      if (!ra) prob.push(`Ospedale ${n} senza reparto`);
+      else if (!rep) prob.push(`Reparto ${n} "${ra}" non esiste`);
+      else if (ro && !osp) prob.push(`Ospedale ${n} "${ro}" non esiste`);
+      else hist.push([rep, osp || null]);
+    });
+    if (prob.length) return err.push(`${riga} (${s.n}): ${prob.join("; ")}.`);
+    visti.set(s.id, i+2); ok.push({s, hist});
+  });
+  return {ok, err, vuote};
+}
+async function salvaStorico(L){
+  // Demo: resta in memoria. Accesso reale del coordinatore: salva nel database (solo studenti con account).
+  const dati = L.filter(s => s.email).map(s => ({email:s.email, hist:s.hist.slice(0,MAX_STORICO)}));
+  if (st.real?.ruolo !== "coordinatore" || !sb || !dati.length) return true;
+  const { error } = await sb.rpc("salva_storico", { dati });
+  if (error){ toast("Storico non salvato nel database: " + error.message); return false; }
+  return true;
+}
+async function caricaStorico(){
+  const { data, error } = await sb.from("tirocini_svolti").select("email,reparto,ospedale,periodo").order("email").order("n");
+  if (error) return;   // tabella non ancora creata (supabase/02_tirocini_svolti.sql): lo storico resta vuoto
+  const per = {}; data.forEach(r => (per[r.email] ||= []).push([r.reparto, r.ospedale, ...(r.periodo ? [r.periodo] : [])]));
+  S.forEach(s => { if (s.email) s.hist = per[s.email] || []; });
+}
+// Alla pubblicazione il reparto assegnato entra nello storico (casella successiva), con periodo = ORA
+function registraAssegnati(R){
+  const L = R.filter(r => r.w).map(r => { const s = r.s; s.hist = [...prima(s), [r.w.a, r.w.h, ORA]].slice(0, MAX_STORICO); return s; });
+  R.filter(r => !r.w && r.s.hist.some(h=>h[2]===ORA)).forEach(r => { r.s.hist = prima(r.s); L.push(r.s); });
+  return salvaStorico(L);
+}
+C.storico = () => {
+  const Y = SY(), lab = ANNI[st.anno].label;
+  if (st.anno === 1) return `<div class="card narrow"><h2>Tirocini svolti · I anno</h2>
+    <p style="margin-top:8px">Il I anno <b>parte da zero</b>: non ci sono tirocini precedenti da caricare.</p>
+    <p class="muted small" style="margin-top:8px">Quando pubblichi l'assegnazione, il reparto di ogni studente si aggiunge da solo al suo storico (Reparto 1, poi Reparto 2…). Dal II anno l'algoritmo ne terrà conto.</p>
+    <p class="small" style="margin-top:12px">Per caricare i tirocini del II e III anno scegli l'anno con i pulsanti in alto.</p></div>`;
+  const imp = st.impH, conStorico = Y.filter(s => prima(s).length), senza = Y.length - conStorico.length;
+  const solo = st.storFilt === "senza", L = Y.filter(s => !solo || !prima(s).length).sort((a,b)=>a.n.localeCompare(b.n));
+  const lv = s => [1,2,3].filter(l => l <= s.anno).map(l => { const tot = AREAS.filter(a=>LIV[a]===l), fatti = tot.filter(a=>prima(s).some(h=>h[0]===a)); return `<span class="chip l${l}" title="${LIV_TXT[l]}">Liv. ${l}: ${fatti.length}/${tot.length}</span>`; }).join("");
+  return `<div class="tiles">
+      <div class="tile"><span class="label">Con storico caricato</span><span class="v num">${conStorico.length}/${Y.length}</span><span class="s">studenti del ${lab}</span></div>
+      <div class="tile"><span class="label">Senza storico</span><span class="v num">${senza}</span><span class="s">per loro tutti i reparti risultano nuovi</span></div>
+      <div class="tile"><span class="label">Tirocini registrati</span><span class="v num">${Y.reduce((t,s)=>t+prima(s).length,0)}</span><span class="s">periodi precedenti</span></div>
+    </div>
+    <div class="card" style="display:flex;flex-direction:column;gap:16px">
+      <div><h2>Carica i tirocini già svolti</h2><p class="muted" style="margin-top:4px">Servono all'assegnazione: chi ha già fatto un reparto non lo ripete e sceglie prima chi ha più reparti da fare. Il file vale per II e III anno insieme.</p></div>
+      ${st.real?.ruolo === "coordinatore" ? "" : `<p class="small muted">Demo: lo storico caricato resta in memoria fino al ricaricamento della pagina.</p>`}
+      <ol class="steps">
+        <li><span><b>Scarica l'elenco da compilare</b><button class="linkbtn" data-action="stor-scarica">tirocini-svolti.xlsx</button>: una riga per studente del II e III anno, già compilata con quello che c'è nel portale.</span></li>
+        <li><span><b>Compila le caselle Reparto 1, Reparto 2…</b>In ordine, fino a 15. Non serve riempirle tutte. Accanto, l'ospedale (Barletta, Andria o Bisceglie). I nomi dei reparti sono nel foglio "Elenco reparti".</span></li>
+        <li><span><b>Caricalo qui e controlla l'anteprima</b>Per chi ha almeno un reparto nella riga, lo storico viene sostituito con quello del file.</span></li>
+      </ol>
+      <div class="imp-drop"><label class="flabel" for="stor-file">File Excel compilato</label><input type="file" id="stor-file" accept=".xlsx,.xls"></div>
+      ${imp ? `<div class="dsec"><h3>Anteprima</h3>
+        <div class="chips"><span class="chip ok">${imp.ok.length} studenti pronti</span><span class="chip">${imp.ok.reduce((t,r)=>t+r.hist.length,0)} tirocini</span>${imp.vuote?`<span class="chip">${imp.vuote} righe senza reparti, ignorate</span>`:""}${imp.err.length?`<span class="chip bad">${imp.err.length} righe da correggere</span>`:""}</div>
+        ${imp.err.length ? `<p class="small err">Queste righe non verranno caricate: correggile nel file e ricaricalo.</p><ul class="glist small">${imp.err.slice(0,12).map(e=>`<li>${esc(e)}</li>`).join("")}${imp.err.length>12?`<li class="muted">… e altre ${imp.err.length-12}</li>`:""}</ul>` : ""}
+        ${imp.ok.length ? `<div class="tbl-wrap"><table><thead><tr><th>Studente</th><th>Anno</th><th>Reparti svolti, in ordine</th></tr></thead><tbody>
+          ${imp.ok.slice(0,8).map(({s,hist})=>`<tr><td>${esc(s.n)}</td><td>${ANNI[s.anno].label}</td><td><div class="chips">${hist.map(([a])=>chip(a)).join("")}</div></td></tr>`).join("")}</tbody></table></div>
+          ${imp.ok.length>8?`<p class="small muted">… e altri ${imp.ok.length-8}.</p>`:""}` : ""}
+        <div class="btn-row"><button class="btn" data-action="stor-applica" ${imp.ok.length ? "" : "disabled"}>Carica lo storico di ${imp.ok.length} studenti</button><button class="btn ghost" data-action="stor-annulla">Annulla</button></div>
+      </div>` : ""}
+    </div>
+    <div class="card"><div class="card-h"><h2>Chi ha fatto cosa · ${lab}</h2>
+      <div class="filters" role="group" aria-label="Mostra">${[["all",`Tutti · ${Y.length}`],["senza",`Senza storico · ${senza}`]].map(([v,l])=>`<button data-action="stor-filt" data-v="${v}" aria-pressed="${(st.storFilt||"all")===v}">${l}</button>`).join("")}</div></div>
+      <div class="tbl-wrap"><table><thead><tr><th>Studente</th><th>Reparti svolti</th><th>Reparti fatti per livello</th><th></th></tr></thead><tbody>
+      ${L.map(s => { const p = prima(s), ora = s.hist.find(h=>h[2]===ORA);
+        return `<tr><td class="who"><b>${esc(s.n)}</b><small class="num">${esc(s.m||"matricola —")}</small></td>
+        <td>${p.length || ora ? `<div class="chips">${p.map(([a,h])=>chip(a, H[h] ? ` · ${H[h].city}` : "")).join("")}${ora ? chip(ora[0], " · in corso") : ""}</div>` : `<span class="chip bad">Da caricare</span>`}</td>
+        <td><div class="chips">${lv(s)}</div></td>
+        <td><button class="btn ghost sm" data-action="edit-stud" data-sid="${s.id}" data-from="storico">Modifica</button></td></tr>`; }).join("") || `<tr><td colspan="4" class="muted">Tutti gli studenti hanno lo storico caricato.</td></tr>`}
+      </tbody></table></div>
+    </div>`;
+};
+async function applicaStorico(){
+  const L = st.impH.ok.map(({s,hist}) => { s.hist = [...hist, ...s.hist.filter(h=>h[2]===ORA)].slice(0,MAX_STORICO); return s; });
+  const salvato = await salvaStorico(L);
+  st.impH = null; render();
+  if (salvato) toast(`Storico caricato per ${L.length} studenti: l'assegnazione ne tiene già conto.`);
+}
 C.studenti = () => {
   const R = assignment(), Y = SY(), daSegnare = Y.filter(s=>!s.erasmus && !reqOk(s)).length;
   const q = (st.q||"").trim().toLowerCase(), f = st.sfilt || "all";
@@ -917,12 +1059,12 @@ C.studenti = () => {
 };
 function studDetail(sid, coord){
   const s = student(sid), r = mine(sid) || {rank:"—"}, sm = summary(sid), o = oreAnno(s), lab = ANNI[s.anno].label;
-  const missA = AREAS.filter(a=>!s.hist.some(h=>h[0]===a)), missH = Object.keys(H).filter(h=>!s.hist.some(x=>x[1]===h));
+  const p = prima(s), missA = AREAS.filter(a=>!p.some(h=>h[0]===a)), missH = Object.keys(H).filter(h=>!p.some(x=>x[1]===h));
   // Scheda divisa in sezioni con un titolo ciascuna: requisiti, tirocinio attuale, dati, percorso, ore
   return `<div class="card detail">
     <div class="card-h" style="margin:0;align-items:flex-start"><div><h2>${esc(s.n)}</h2><p class="muted num small">${lab} · ${esc(s.m||"matricola —")}</p></div>
       ${coord?`<button class="btn ghost sm" data-action="edit-stud" data-sid="${s.id}">Modifica dati</button>`:""}</div>
-    ${coord && (s.media==null||!s.com) ? `<p class="small chip bad" style="white-space:normal">Da completare: ${[s.media==null&&"media",!s.com&&"domicilio",!s.hist.length&&s.anno>1&&"tirocini svolti"].filter(Boolean).join(", ")}.</p>` : ""}
+    ${coord && (s.media==null||!s.com) ? `<p class="small chip bad" style="white-space:normal">Da completare: ${[s.media==null&&"media",!s.com&&"domicilio",!p.length&&s.anno>1&&"tirocini svolti"].filter(Boolean).join(", ")}.</p>` : ""}
     <div class="dsec"><h3>Requisiti</h3>
       <div class="reqs">${REQ.map(([k,l])=>`<label class="req ${s.req[k]?"on":""}"><input type="checkbox" data-req="${s.id}:${k}" ${s.req[k]?"checked":""} ${coord?"":"disabled"}><span>${l}</span></label>`).join("")}</div>
       <p class="small ${reqOk(s)?"muted":"err"}">${reqOk(s) ? "Completi: può essere assegnato." : coord ? "Finché manca un requisito non viene assegnato." : "Finché manca un requisito non puoi essere assegnato: rivolgiti al coordinatore."}</p>
@@ -941,7 +1083,7 @@ function studDetail(sid, coord){
     </div>
     <div class="dsec"><h3>Percorso</h3>
       <dl class="kv"><dt>Esperienze nel triennio</dt><dd class="num">${esperienze(s)}</dd><dt>Livelli svolti</dt><dd class="num">${livelli(s)}</dd></dl>
-      ${s.hist.length ? `<ol class="timeline" style="margin-top:6px">${s.hist.map(([a,h],i)=>`<li><span>${chip(a)}<br><small class="muted">tirocinio ${i+1} · ${H[h].n}</small></span></li>`).join("")}</ol>` : `<p class="small muted">Nessun tirocinio precedente registrato.</p>`}
+      ${p.length ? `<ol class="timeline" style="margin-top:6px">${p.map(([a,h],i)=>`<li><span>${chip(a)}<br><small class="muted">tirocinio ${i+1} · ${H[h]?.n || "ospedale non indicato"}</small></span></li>`).join("")}</ol>` : `<p class="small muted">${s.anno===1 ? "I anno: si parte da zero, nessun tirocinio precedente." : "Nessun tirocinio precedente registrato."}</p>`}
       <p class="label">Reparti ancora da fare</p><div class="chips">${missA.map(a=>chip(a)).join("")||'<span class="muted">Nessuno</span>'}</div>
       <p class="label">Ospedali mai frequentati</p><div class="chips">${missH.map(h=>`<span class="chip">${H[h].n}</span>`).join("")||'<span class="muted">Nessuno</span>'}</div>
     </div>
@@ -964,11 +1106,12 @@ function studForm(){
       <div class="field"><label for="f-com">Domicilio</label><select id="f-com">${opt([["","Non indicato"],...Object.keys(COM).map(c=>[c,c])],e.com||"")}</select></div>
     </div>
     <div class="field"><span class="flabel">Tirocini già svolti</span>
+      ${e.anno===1 && !e.hist.length ? `<p class="small muted">Il I anno parte da zero: non ci sono tirocini precedenti. I reparti si aggiungono da soli a ogni assegnazione pubblicata.</p>` : `
       ${e.hist.map(([a,h],k)=>`<div class="hrow">
         <select data-h="a" aria-label="Reparto ${k+1}">${opt(Object.keys(LIV).map(x=>[x,x]),a)}</select>
-        <select data-h="h" aria-label="Ospedale ${k+1}">${opt(Object.entries(H).map(([id,o])=>[id,o.n]),h)}</select>
+        <select data-h="h" aria-label="Ospedale ${k+1}">${opt([["","Ospedale non indicato"],...Object.entries(H).map(([id,o])=>[id,o.n])],h||"")}</select>
         <button type="button" class="icon-btn" data-action="del-hist" data-k="${k}" aria-label="Rimuovi tirocinio ${k+1}">×</button></div>`).join("")}
-      <div><button type="button" class="btn ghost sm" data-action="add-hist">+ Aggiungi tirocinio</button></div>
+      ${e.hist.length < MAX_STORICO ? `<div><button type="button" class="btn ghost sm" data-action="add-hist">+ Aggiungi tirocinio</button></div>` : `<p class="small muted">Massimo ${MAX_STORICO} tirocini.</p>`}`}
     </div>
     <p class="err" id="f-err" hidden></p>
     <div class="btn-row"><button class="btn" type="submit">Salva</button><button class="btn ghost" type="button" data-action="cancel-edit">Annulla</button></div>
@@ -978,7 +1121,7 @@ function readForm(){
   const e = st.editing, f = document.querySelector('[data-form="stud"]');
   e.n = $("f-n").value; e.m = $("f-m").value; e.media = $("f-media").value; e.com = $("f-com").value; e.anno = +$("f-anno").value;
   const a = [...f.querySelectorAll('[data-h="a"]')].map(x=>x.value), h = [...f.querySelectorAll('[data-h="h"]')].map(x=>x.value);
-  e.hist = a.map((x,i)=>[x,h[i]]);
+  e.hist = a.map((x,i)=>[x,h[i]||null]);
 }
 function saveForm(){
   readForm();
@@ -988,9 +1131,11 @@ function saveForm(){
     : !vuota && !(media>=18 && media<=30) ? "La media deve essere un numero tra 18 e 30, oppure lasciala vuota."
     : "";
   if (err){ $("f-err").textContent = err; $("f-err").hidden = false; return; }
-  const data = {n, m, media: vuota ? null : Math.round(media*10)/10, com:e.com||null, hist:e.hist, anno:e.anno};
-  if (e.id) Object.assign(student(e.id), data);
-  else { const id = "s"+(Math.max(...S.map(s=>+s.id.slice(1)))+1); S.push({id,...data}); st.sel = id; }
+  // l'editor mostra solo i tirocini precedenti: il reparto del periodo in corso (dalla pubblicazione) resta in fondo
+  const ora = e.id ? student(e.id).hist.filter(h=>h[2]===ORA) : [];
+  const data = {n, m, media: vuota ? null : Math.round(media*10)/10, com:e.com||null, hist:[...e.hist, ...ora].slice(0,MAX_STORICO), anno:e.anno};
+  if (e.id){ Object.assign(student(e.id), data); salvaStorico([student(e.id)]); }
+  else { const id = "s"+(Math.max(...S.map(s=>+s.id.slice(1)||0))+1); S.push({id, ore:0, req:{}, pref:[], noCar:false, note:"", ...data}); st.sel = id; }
   st.editing = null; render(); toast(e.id ? "Dati aggiornati." : `Studente aggiunto: ${n}.`);
 }
 
@@ -1227,7 +1372,7 @@ P.percorso = () => {
     <div class="card"><h2 style="margin-bottom:14px">Cosa ti aspetta</h2>
       <dl class="kv">
         <dt>Prossimi periodi</dt><dd class="num">${PERIODI.filter(p=>p.anno===s.anno && p.dal>TODAY).map(p=>`${fmtDay(p.dal,{day:"numeric",month:"short"})} – ${fmtDay(p.al,{day:"numeric",month:"short"})}`).join("<br>") || "—"}</dd>
-        <dt>Ospedali visti</dt><dd class="num">${new Set([...s.hist.map(h=>h[1]), mine(st.me)?.w?.h].filter(Boolean)).size} su ${Object.keys(H).length}</dd>
+        <dt>Ospedali visti</dt><dd class="num">${new Set([...prima(s).map(h=>h[1]), mine(st.me)?.w?.h].filter(Boolean)).size} su ${Object.keys(H).length}</dd>
       </dl>
       <p class="muted small" style="margin-top:14px">Un tirocinio passato non è giusto? Scrivi al coordinatore da <button class="linkbtn" data-go="messaggi">Messaggi</button>.</p>
     </div></div>`;
@@ -1336,13 +1481,14 @@ function guideView(){
       card("1. Prima del periodo", ol([
         "<b>Account studenti</b>: scarica il modello Excel, compila un foglio per anno (Nome, Cognome, Matricola, Mail universitaria) e caricalo. Solo dopo gli studenti possono accedere.",
         "<b>Calendario</b>: inserisci periodi e sessioni d'esame; il portale segnala durate fuori da 4–6 settimane e sovrapposizioni con gli esami.",
-        "<b>Studenti</b>: spunta i requisiti, inserisci media, domicilio e tirocini già svolti. Scegli l'anno con i pulsanti in alto.",
+        "<b>Studenti</b>: spunta i requisiti, inserisci media e domicilio. Scegli l'anno con i pulsanti in alto.",
+        "<b>Tirocini svolti</b> (II e III anno): scarica l'elenco, compila le caselle Reparto 1, Reparto 2… (fino a 15) con l'ospedale accanto e ricaricalo. L'assegnazione non ripete i reparti già fatti. Il I anno parte da zero: non si carica niente.",
         "<b>Reparti</b>: controlla Guide e posti (ogni Guida = 2 posti)."])),
       card("2. Assegnazione", ol([
         "<b>Metodo</b>: automatica (consigliata) o manuale.",
         "<b>Criteri</b>: l'ordine è fisso; puoi regolare solo il peso delle preferenze e l'uso della media per i pari merito.",
         "<b>Revisione</b>: correggi i singoli casi con <b>Cambia</b>. Puoi mettere a mano anche un reparto di area critica: resta segnato come eccezione.",
-        "<b>Pubblica</b>: gli studenti vedono il loro reparto."])),
+        "<b>Pubblica</b>: gli studenti vedono il loro reparto, che si aggiunge da solo al loro storico dei tirocini svolti."])),
       card("3. Ogni giorno", ol([
         "<b>Panoramica › Da fare</b>: requisiti mancanti, assenze, uscite non registrate, periodi da correggere.",
         "<b>Presenze</b>: registro del giorno, “Segna presente” o “Inserisci uscita” per sistemare i casi.",
@@ -1410,7 +1556,7 @@ function unisciIscritti(rows){
 }
 async function caricaIscritti(){
   const { data, error } = await sb.from("iscritti").select("*").eq("ruolo","studente");
-  if (!error){ st.iscrittiDb = data || []; unisciIscritti(st.iscrittiDb); }
+  if (!error){ st.iscrittiDb = data || []; unisciIscritti(st.iscrittiDb); await caricaStorico(); }
   return error;
 }
 async function entraConSessione(session, nuovo){
@@ -1422,7 +1568,7 @@ async function entraConSessione(session, nuovo){
   }
   st.real = {email, nome:`${me.nome} ${me.cognome}`, ruolo:me.ruolo};
   if (me.ruolo === "coordinatore"){ await caricaIscritti(); st.role = "coord"; }
-  else { unisciIscritti([me]); st.me = idDaIscritto(me); st.role = "stud"; }
+  else { unisciIscritti([me]); await caricaStorico(); st.me = idDaIscritto(me); st.role = "stud"; }
   st.view = NAV[st.role][0][0]; st.loginAs = null; st.otp = {step:"mail", email:""}; st.editing = null;
   render(); scrollTo({top:0});
   if (nuovo) toast(`Benvenuto, ${me.nome}. Accesso effettuato con ${email}.`);
@@ -1558,6 +1704,10 @@ document.addEventListener("click", e => {
     case "req-all": { const L = SY().filter(s=>!s.erasmus && !reqOk(s)); L.forEach(s => REQ.forEach(([k]) => s.req[k] = true)); st.confirmReq = false; render(); toast(`Requisiti segnati come completi per ${L.length} studenti.`); break; }
     case "sfilt": st.sfilt = act.dataset.v; render(); break;
     case "imp-annulla": st.imp = null; render(); break;
+    case "stor-scarica": scaricaStorico(); break;
+    case "stor-annulla": st.impH = null; render(); break;
+    case "stor-filt": st.storFilt = act.dataset.v; render(); break;
+    case "stor-applica": act.disabled = true; applicaStorico().catch(e => { render(); toast("Caricamento non riuscito: " + e.message); }); break;
     case "imp-carica": act.disabled = true; act.textContent = "Creazione in corso…"; caricaNelDatabase().catch(e => { render(); toast("Creazione non riuscita: " + e.message); }); break;
     case "rep-h": st.repH = act.dataset.v; render(); break;
     case "ptab": st.ptab = act.dataset.v; render(); break;
@@ -1580,14 +1730,15 @@ document.addEventListener("click", e => {
     case "confirm-pub": {
       const now = new Date();
       st.pub[st.anno] = {sig:sig(), at:`oggi alle ${hm(now.getHours()*60+now.getMinutes())}`}; st.confirm = false;
+      registraAssegnati(assignment());   // il reparto entra nello storico di ogni studente
       render(); toast("Assegnazione pubblicata: gli studenti ricevono una notifica (simulazione)."); break;
     }
     case "sel-stud": st.sel = sid; st.editing = null; render(); break;
-    case "edit-stud": { const s = student(sid); st.editing = {id:s.id,n:s.n,m:s.m,media:s.media,com:s.com,anno:s.anno,hist:s.hist.map(h=>[...h])}; render(); break; }
+    case "edit-stud": { const s = student(sid); st.view = "studenti"; st.sel = s.id; st.editing = {id:s.id,n:s.n,m:s.m,media:s.media,com:s.com,anno:s.anno,hist:prima(s).map(h=>[...h])}; render(); if (act.dataset.from) scrollTo({top:0}); break; }
     case "new-stud": st.editing = {id:null,n:"",m:"",media:"",com:"",anno:st.anno,hist:[]}; render(); $("f-n").focus(); break;
     case "anno": st.anno = +act.dataset.v; st.editing = null; st.editRow = null; st.confirm = false; st.confirmReq = false; st.open = null; render(); break;
     case "cancel-edit": st.editing = null; render(); break;
-    case "add-hist": readForm(); st.editing.hist.push(["Medicina Interna","H1"]); render(); break;
+    case "add-hist": readForm(); if (st.editing.hist.length < MAX_STORICO) st.editing.hist.push(["Medicina Interna","H1"]); render(); break;
     case "del-hist": readForm(); st.editing.hist.splice(+act.dataset.k,1); render(); break;
     case "day": st.day = UPTO[UPTO.indexOf(st.day) + +act.dataset.step] || st.day; render(); break;
     case "mark": A.push({sid, d:st.day, w:mine(sid)?.w?.id, in:"07:00", out:st.day===TODAY?null:"14:00", via:"manuale"}); render(); toast(`Presenza inserita a mano per ${student(sid).n}.`); break;
@@ -1626,6 +1777,13 @@ document.addEventListener("change", e => {
   else if (t.id==="day"){ st.day = t.value; render(); }
   else if (t.id==="qr-ward"){ st.qrWard = t.value; render(); }
   else if (t.id==="l-anno"){ st.loginAnno = +t.value; render(); $("l-stud").focus(); }
+  else if (t.id==="f-anno"){ readForm(); render(); $("f-anno").focus(); }   // il I anno non ha tirocini precedenti
+  else if (t.id==="stor-file" && t.files[0]){
+    const fr = new FileReader();
+    fr.onload = () => { try { st.impH = leggiStorico(new Uint8Array(fr.result)); } catch { st.impH = {ok:[], err:["Il file non è un Excel valido. Usa il file scaricato da qui e salvalo come .xlsx."], vuote:0}; } render(); };
+    fr.onerror = () => toast("Non riesco a leggere il file.");
+    fr.readAsArrayBuffer(t.files[0]);
+  }
   else if (t.id==="imp-file" && t.files[0]){
     const f = t.files[0], csv = /\.csv$/i.test(f.name), fr = new FileReader();
     fr.onload = () => { try { st.imp = csv ? leggiCSV(String(fr.result)) : leggiExcel(new Uint8Array(fr.result)); } catch { st.imp = {ok:[], err:["Il file non è un Excel valido. Usa il modello e salvalo come .xlsx."]}; } render(); };
