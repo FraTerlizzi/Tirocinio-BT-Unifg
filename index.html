@@ -969,7 +969,7 @@ C.presenze = () => {
         </div></div>
     </div>
     <div class="card"><h2 style="margin-bottom:14px">Come funziona la presenza</h2><ol class="steps">
-      <li><span><b>Arrivo in reparto</b>Il caposala mostra all'ingresso il QR del reparto dal suo profilo; lo studente lo scansiona dal suo portale.</span></li>
+      <li><span><b>Arrivo in reparto</b>L'Incarico di Funzione Amministrativa mostra all'ingresso il QR del reparto dal suo profilo; lo studente lo scansiona dal suo portale.</span></li>
       <li><span><b>Controlli automatici</b>Il codice deve essere valido, del reparto assegnato a quello studente e scansionato vicino all'ospedale.</span></li>
       <li><span><b>Entrata e uscita</b>La prima scansione del giorno registra l'entrata, la seconda l'uscita. Le ore si calcolano da sole.</span></li>
       <li><span><b>Verifica</b>Il coordinatore vede tutto qui per nome. Ritardi e uscite mancanti vengono segnalati e si correggono a mano.</span></li>
@@ -1075,7 +1075,7 @@ P.home = () => {
   return `<div class="card action-card">
       <div><p class="label">Oggi · ${fmtDay(TODAY,{weekday:"long",day:"numeric",month:"long"})}</p>
         <p class="state">${!a?"Non hai ancora timbrato l'entrata":!a.out?`In reparto dalle ${a.in}`:`Turno completato · ${a.in}–${a.out}`}</p>
-        <p class="muted small">${!a?"Quando arrivi, scansiona il QR che ti mostra il caposala.":!a.out?"Prima di andare via, scansiona di nuovo il QR.":"Ci vediamo domani: le ore sono già state contate."}</p></div>
+        <p class="muted small">${!a?"Quando arrivi, scansiona il QR mostrato dall'Incarico di Funzione Amministrativa.":!a.out?"Prima di andare via, scansiona di nuovo il QR.":"Ci vediamo domani: le ore sono già state contate."}</p></div>
       ${a?.out ? `<button class="btn ghost" data-go="presenze">Vedi le presenze</button>` : `<button class="btn big" data-action="scan-open"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${I.qr}</svg>${!a?"Scansiona il QR di entrata":"Scansiona il QR di uscita"}</button>`}
     </div>
     <div class="grid2">
@@ -1154,8 +1154,8 @@ P.presenze = () => {
 };
 P.messaggi = () => { M.filter(m=>m.sid===st.me&&m.from==="c").forEach(m=>m.readS=true); return `<div class="card" style="max-width:760px">${chatBox(st.me,"s")}</div>`; };
 
-// ================= Vista caposala =================
-// Il caposala mostra all'ingresso il QR del suo reparto (cambia ogni 30 s); lo studente lo scansiona dal suo portale.
+// ================= Vista Incarico di Funzione Amministrativa (ruolo interno: caposala) =================
+// L'Incarico di Funzione Amministrativa mostra all'ingresso il QR del suo reparto (cambia ogni 30 s); lo studente lo scansiona dal suo portale.
 const K = {};
 K.qr = () => {
   const w = WARDS.find(x=>x.id===st.qrWard);
@@ -1207,7 +1207,7 @@ function guideView(){
         "<b>Le tue preferenze</b> e la distanza da casa. La media dei voti conta solo a parità di bisogni."])
         + `<p class="small muted" style="margin-top:10px">L'ordine segue le linee guida nazionali sul tirocinio (Consensus Conference 2025).</p>`),
       card("Presenze", ul([
-        "Entrata e uscita si registrano scansionando il <b>QR del reparto</b>, che il caposala mostra all'ingresso. Il codice cambia ogni 30 secondi.",
+        "Entrata e uscita si registrano scansionando il <b>QR del reparto</b>, che l'Incarico di Funzione Amministrativa mostra all'ingresso. Il codice cambia ogni 30 secondi.",
         "Oltre 10 minuti dopo l'inizio del turno è ritardo.",
         "A fine anno, con un debito fino al 10% delle ore e gli obiettivi raggiunti, si è ammessi all'esame; oltre serve un piano di recupero."]))]],
     stud:["Studente", [
@@ -1220,7 +1220,7 @@ function guideView(){
         "Apri <b>Preferenze</b>: indica fino a 3 ospedali o reparti, se non hai l'auto ed eventuali esigenze di lavoro o famiglia.",
         "Le preferenze vengono dopo i tuoi bisogni di apprendimento: non sono una garanzia."])),
       card("3. Ogni giorno in reparto", ol([
-        "<b>Quando arrivi</b> apri <b>Presenze</b> e scansiona il QR mostrato dal caposala.",
+        "<b>Quando arrivi</b> apri <b>Presenze</b> e scansiona il QR mostrato dall'Incarico di Funzione Amministrativa.",
         "<b>Quando esci</b> rifai la stessa cosa.",
         "Il QR vale solo per il tuo reparto e scade dopo 30 secondi: una foto mandata da un compagno non funziona."])),
       card("4. Durante il periodo", ul([
@@ -1245,9 +1245,9 @@ function guideView(){
         "<b>Panoramica › Da fare</b>: requisiti mancanti, assenze, uscite non registrate, periodi da correggere.",
         "<b>Presenze</b>: registro del giorno, “Segna presente” o “Inserisci uscita” per sistemare i casi.",
         "<b>Messaggi</b>: rispondi agli studenti."]))]],
-    cap:["Caposala", [
+    cap:["Incarico di Funzione Amministrativa", [
       card("1. Accesso", ol([
-        "Nella prima schermata scegli <b>Caposala</b> e il tuo reparto.",
+        "Nella prima schermata scegli <b>Incarico di Funzione Amministrativa</b> e il tuo reparto.",
         "Ogni reparto ha il suo QR: gli studenti di altri reparti non possono timbrare da te."])),
       card("2. All'arrivo degli studenti", ol([
         "Tieni aperta la pagina <b>QR presenze</b> su un tablet o un monitor all'ingresso; con <b>Schermo intero</b> si vede solo il codice.",
@@ -1281,10 +1281,10 @@ function loginView(){
     <div class="login-choices">
       <button class="qcard" data-action="login-as" data-as="coord">${icon("sliders")}<b>Coordinatore</b><span>Assegnazione dei reparti, studenti, presenze e messaggi per tutti e tre gli anni.</span><em>Accedi come coordinatore →</em></button>
       <button class="qcard" data-action="login-as" data-as="stud">${icon("people")}<b>Studente</b><span>Il tuo reparto, la timbratura con il QR, le tue ore e i messaggi al coordinatore.</span><em>Accedi come studente →</em></button>
-      <button class="qcard" data-action="login-as" data-as="caposala">${icon("qr")}<b>Caposala</b><span>Mostra all'ingresso del reparto il QR che gli studenti scansionano per entrata e uscita.</span><em>Accedi come caposala →</em></button>
+      <button class="qcard" data-action="login-as" data-as="caposala">${icon("qr")}<b>Incarico di Funzione Amministrativa</b><span>Mostra all'ingresso del reparto il QR che gli studenti scansionano per entrata e uscita.</span><em>Accedi come Incarico di Funzione →</em></button>
     </div></div>`;
   if (st.loginAs==="caposala") return `<form class="card login-form" data-form="login" novalidate>
-    ${back}<div><p class="label">Reparto</p><h2>Accesso caposala</h2></div>
+    ${back}<div><p class="label">Reparto</p><h2>Accesso Incarico di Funzione Amministrativa</h2></div>
     <div class="field"><label for="l-rep">Il tuo reparto</label><select id="l-rep"><option value="">Scegli il reparto…</option>${Object.entries(H).map(([hid,h])=>`<optgroup label="${h.f} · ${h.city}">${WARDS.filter(w=>w.h===hid).map(w=>`<option value="${w.id}">${esc(w.a)}</option>`).join("")}</optgroup>`).join("")}</select></div>
     <div class="field"><label for="l-pass">Password</label><input id="l-pass" type="password" autocomplete="off"></div>
     <p class="err" id="l-err" hidden></p>
@@ -1339,7 +1339,7 @@ function render(){
   $("who").innerHTML = st.role==="coord"
     ? `<span class="avatar" aria-hidden="true">MM</span><span><b>${COORD.n}</b><br>Coordinatore tirocini · a.a. 2026/27</span>${exit}`
     : st.role==="caposala"
-    ? `<span class="avatar" aria-hidden="true">CS</span><span><b>Caposala · ${esc(rep.a)}</b><br>${esc(H[rep.h].f)} · ${H[rep.h].city}</span>${exit}`
+    ? `<span class="avatar" aria-hidden="true">IF</span><span><b>Incarico di Funzione Amministrativa · ${esc(rep.a)}</b><br>${esc(H[rep.h].f)} · ${H[rep.h].city}</span>${exit}`
     : `<span class="avatar" aria-hidden="true">${esc(student(st.me).n.split(" ").map(x=>x[0]).join("").slice(0,2))}</span><span><b>${esc(student(st.me).n)}</b><br>Studente · ${ANNI[student(st.me).anno].label}</span>${exit}`;
   $("period").textContent = st.role==="coord" && st.view==="calendario" ? "Tutti e tre gli anni · a.a. 2026/27"
     : `${st.role==="caposala" ? "" : ANNI[st.role==="coord" ? st.anno : student(st.me).anno].label + " · "}Periodo in corso: ${PERIODO}`;
