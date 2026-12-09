@@ -34,7 +34,9 @@ Poi entri dal sito con quella mail e il codice: vedi le pagine del coordinatore 
 Se in futuro riesegui lo script 1, riesegui anche questo.
 
 ## 2. Fai mandare un codice invece di un link
-Menu **Authentication › Emails** (in alcune versioni *Email Templates*). Modifica **due** modelli: **Magic Link** e **Confirm signup**. Il primo accesso usa "Confirm signup", quelli successivi "Magic Link".
+> **Prima collega Brevo (sezione 6).** Sui progetti gratuiti Supabase non lascia modificare oggetto e testo dei modelli finché usa il suo servizio mail incluso: i campi restano bloccati.
+
+Menu **Authentication › Emails** › scheda **Templates**. Modifica **due** modelli: **Magic Link** e **Confirm signup**. Il primo accesso usa "Confirm signup", quelli successivi "Magic Link".
 
 - **Oggetto**: `Il tuo codice per il Gestionale di Tirocinio`
 - **Testo** (incollalo al posto di quello esistente):
@@ -70,12 +72,29 @@ Il servizio mail incluso in Supabase manda **al massimo 2 mail all'ora** e **sol
 
 Il modello è anche nel repository: [`modelli/elenco-studenti-2026-2027.xlsx`](../modelli/elenco-studenti-2026-2027.xlsx). Ha un foglio per anno (I anno, II anno, III anno) con le colonne Nome, Cognome, Matricola, Mail universitaria.
 
-## 6. Dopo le prove: Brevo per mandare i codici a tutti
-Da fare prima di aprire l'accesso agli studenti:
-1. Crea l'account su Brevo e verifica un indirizzo mittente.
-2. In Brevo, **SMTP & API** › copia server, porta, utente e chiave SMTP.
-3. In Supabase: **Authentication › Emails › SMTP Settings** › attiva **Custom SMTP** e incolla i dati.
-4. **Authentication › Rate Limits**: alza "emails per hour", ad esempio a 150, il giorno in cui accedono tutti.
+## 6. Brevo per mandare i codici a tutti (fatto il 9/12/2026)
+Senza Brevo i codici arrivano solo ai membri del team Supabase, al massimo 2 all'ora. Passaggi seguiti:
+
+**In Brevo** (piano gratuito, interfaccia in italiano)
+1. Registrazione su brevo.com, piano **Free**.
+2. **Impostazioni › Mittenti, dominio, IP › Mittenti › Aggiungi**: nome `Gestionale di Tirocinio`, mail del progetto (oggi una Gmail), verificata con il codice che Brevo manda a quella mail. Una Gmail va bene, ma i codici possono finire nello spam: con un dominio dell'ateneo o di un ente (con i record SPF/DKIM che dà Brevo) arrivano meglio.
+3. **Impostazioni › SMTP e API › SMTP**: qui ci sono server `smtp-relay.brevo.com`, porta `587` e **Accesso** (un indirizzo che finisce con `@smtp-brevo.com`). Genera una chiave SMTP (nome `supabase`) e incollala subito in Supabase: Brevo la mostra una volta sola. **Non** premere "Attiva per chiavi SMTP" (blocco IP): Supabase invia da IP che cambiano.
+
+**In Supabase**
+4. **Authentication › Emails › SMTP Settings** › **Enable custom SMTP**:
+   - Sender email address: il mittente verificato in Brevo, identico; Sender name: `Gestionale di Tirocinio`;
+   - Host `smtp-relay.brevo.com`, Port `587`, Minimum interval `60`;
+   - **Username: l'"Accesso" di Brevo (`...@smtp-brevo.com`), non il nome dell'account né la propria mail**; Password: la chiave SMTP.
+   - **Save changes**.
+5. Ora si possono modificare i modelli mail: fai la **sezione 2**.
+6. **Authentication › Rate Limits**: con Brevo il limite parte da 30 mail all'ora, sufficiente di solito. Alzalo (es. 150) solo nei giorni di primo accesso di massa. Il tetto vero è il piano gratuito di Brevo (mail al giorno).
+
+**Prova**: dal sito, con una mail ammessa ma fuori dal team Supabase (es. il profilo visualizzatore), premi **Inviami il codice**. Il codice è arrivato e l'accesso riesce.
+
+**Se il codice non arriva**
+- **Supabase › Logs**, filtro *Auth*: `504 Context deadline exceeded` su `/otp` = Supabase non raggiunge Brevo → controlla Host e **Port** (`587`). `500 ... transaction is aborted` = di solito la mail non è in `iscritti` (o è scritta diversa): controlla in **Table Editor › iscritti**.
+- **Brevo › Transazionale › Email › Log**: se è vuoto, Supabase non è riuscito a collegarsi (Host, Port, Username o chiave sbagliati). Se c'è la mail con stato *Consegnata*, guarda nello spam.
+- Tra una richiesta e l'altra aspetta almeno 1 minuto.
 
 ## Cosa NON c'è ancora (fase successiva)
 In questa fase sono **reali** l'accesso, l'elenco degli studenti e i tirocini svolti. Requisiti, assegnazioni, presenze e messaggi restano per ora nella pagina e si azzerano ricaricando: verranno spostati nel database nella fase successiva.
