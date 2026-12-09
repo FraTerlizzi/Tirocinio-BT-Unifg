@@ -24,6 +24,15 @@ Lo script crea:
 
 Finché lo script non è eseguito il portale funziona lo stesso, ma lo storico resta solo nella pagina.
 
+## 1c. Profilo visualizzatore (facoltativo)
+Per controllare il portale con i dati reali **senza poter modificare niente**:
+1. In **SQL Editor › New query** incolla [`supabase/03_visualizzatore.sql`](../supabase/03_visualizzatore.sql), dopo gli script 1 e 2.
+2. Nell'ultima riga sostituisci `tua.mail@esempio.it` con la tua mail, tutta in minuscolo. Può essere anche una mail non @unifg.it.
+3. Premi **Run**.
+
+Poi entri dal sito con quella mail e il codice: vedi le pagine del coordinatore con l'avviso "sola lettura". Il database rifiuta qualsiasi modifica fatta da questo profilo. Non compari tra gli studenti né negli Account studenti.
+Se in futuro riesegui lo script 1, riesegui anche questo.
+
 ## 2. Fai mandare un codice invece di un link
 Menu **Authentication › Emails** (in alcune versioni *Email Templates*). Modifica **due** modelli: **Magic Link** e **Confirm signup**. Il primo accesso usa "Confirm signup", quelli successivi "Magic Link".
 

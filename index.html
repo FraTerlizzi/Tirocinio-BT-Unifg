@@ -898,7 +898,7 @@ C.account = () => {
       <div class="btn-row"><button class="btn" data-action="imp-carica" ${puo && imp.ok.length ? "" : "disabled"}>Crea ${imp.ok.length} account</button><button class="btn ghost" data-action="imp-annulla">Annulla</button></div>
     </div>` : ""}
   </div>
-  ${puo ? `<div class="card"><div class="card-h"><h2>Account creati</h2><span class="muted small">${db.length} in totale</span></div>
+  ${st.real ? `<div class="card"><div class="card-h"><h2>Account creati</h2><span class="muted small">${db.length} in totale</span></div>
     ${db.length ? `<div class="tiles">${[1,2,3].map(a=>{const L=db.filter(r=>r.anno===a); return `<div class="tile"><span class="label">${ANNI[a].label}</span><span class="v num">${L.length}</span><span class="s">${L.filter(r=>r.user_id).length} hanno già fatto il primo accesso</span></div>`;}).join("")}</div>
       <details class="more" style="margin-top:12px"><summary>Vedi l'elenco completo</summary><div class="tbl-wrap" style="margin-top:10px"><table><thead><tr><th>Cognome e nome</th><th>Matricola</th><th>Mail</th><th>Anno</th><th>Stato</th></tr></thead><tbody>
         ${db.slice().sort((x,y)=>x.anno-y.anno || x.cognome.localeCompare(y.cognome)).map(r=>`<tr><td>${esc(r.cognome)} ${esc(r.nome)}</td><td class="num">${esc(r.matricola||"")}</td><td class="small">${esc(r.email)}</td><td>${ANNI[r.anno]?.label||"—"}</td><td>${r.user_id?'<span class="chip ok">Attivo</span>':'<span class="chip">In attesa del primo accesso</span>'}</td></tr>`).join("")}
@@ -1586,7 +1586,8 @@ async function entraConSessione(session, nuovo){
     return toast("Questa mail non risulta tra gli iscritti ai tirocini. Contatta il coordinatore.");
   }
   st.real = {email, nome:`${me.nome} ${me.cognome}`, ruolo:me.ruolo};
-  if (me.ruolo === "coordinatore"){ await caricaIscritti(); st.role = "coord"; }
+  // Il visualizzatore vede le pagine del coordinatore; scrivere nel database glielo impediscono le regole (03_visualizzatore.sql)
+  if (me.ruolo === "coordinatore" || me.ruolo === "visualizzatore"){ await caricaIscritti(); st.role = "coord"; }
   else { unisciIscritti([me]); await caricaStorico(); st.me = idDaIscritto(me); st.role = "stud"; }
   st.view = NAV[st.role][0][0]; st.loginAs = null; st.otp = {step:"mail", email:""}; st.editing = null;
   render(); scrollTo({top:0});
@@ -1684,7 +1685,7 @@ function render(){
   const exit = `<button class="btn ghost sm" data-action="logout">Esci</button>`;
   const rep = WARDS.find(w=>w.id===st.qrWard);
   $("who").innerHTML = st.role==="coord"
-    ? `<span class="avatar" aria-hidden="true">${esc((st.real?.nome || COORD.n).split(" ").map(x=>x[0]).join("").slice(0,2))}</span><span><b>${esc(st.real?.nome || COORD.n)}</b><br>Coordinatore tirocini · ${st.real ? esc(st.real.email) : "demo"}</span>${exit}`
+    ? `<span class="avatar" aria-hidden="true">${esc((st.real?.nome || COORD.n).split(" ").map(x=>x[0]).join("").slice(0,2))}</span><span><b>${esc(st.real?.nome || COORD.n)}</b><br>${st.real?.ruolo==="visualizzatore" ? "Visualizzatore (sola lettura)" : "Coordinatore tirocini"} · ${st.real ? esc(st.real.email) : "demo"}</span>${exit}`
     : st.role==="caposala"
     ? `<span class="avatar" aria-hidden="true">IF</span><span><b>Incarico di Funzione Amministrativa · ${esc(rep.a)}</b><br>${esc(H[rep.h].f)} · ${H[rep.h].city}</span>${exit}`
     : `<span class="avatar" aria-hidden="true">${esc(student(st.me).n.split(" ").map(x=>x[0]).join("").slice(0,2))}</span><span><b>${esc(student(st.me).n)}</b><br>Studente · ${ANNI[student(st.me).anno].label}</span>${exit}`;
@@ -1696,7 +1697,7 @@ function render(){
   $("title").textContent = label;
   // dopo il ridisegno rimette il focus sullo stesso controllo (tastiera e lettori di schermo)
   const ae = document.activeElement, key = ae?.closest?.("#view") && (ae.id==="q-stud" ? "#q-stud" : ae.name ? `[name="${ae.name}"][value="${ae.value}"]` : ae.dataset.ov ? `[data-ov="${ae.dataset.ov}"]` : null);
-  $("view").innerHTML = html;
+  $("view").innerHTML = (st.real?.ruolo==="visualizzatore" ? `<p class="why"><span><b>Profilo visualizzatore, sola lettura.</b> Vedi i dati reali come il coordinatore e puoi provare tutte le funzioni, ma niente viene salvato nel database.</span></p>` : "") + html;
   if (key){ const el = document.querySelector(key); el?.focus(); if (key==="#q-stud") el.setSelectionRange(el.value.length, el.value.length); }
   if ($("qr-big")) drawQR($("qr-big"), qrToken(st.qrWard), +$("qr-big").dataset.size || 168), $("qr-token").textContent = qrToken(st.qrWard);
   if ($("chat")) $("chat").scrollTop = $("chat").scrollHeight;
