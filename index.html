@@ -355,7 +355,7 @@ td select,.field input,.field select,.field textarea{padding:8px 10px;border-rad
 <header class="head"><div class="in">
   <div class="brand">
     <div class="mark" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--brand)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/></svg></div>
-    <div><b>Gestionale di Tirocinio</b><small>Portale tirocini · Barletta · Andria · Bisceglie</small></div>
+    <div><b>Gestionale di Tirocinio</b><small>Portale tirocini · ASL BT: Barletta · Andria · Bisceglie · Trani · Canosa</small></div>
   </div>
   <div class="side-foot" id="who"></div>
 </div></header>
@@ -385,7 +385,10 @@ td select,.field input,.field select,.field textarea{padding:8px 10px;border-rad
 const H = {
   H1:{n:"Dimiccoli · Barletta", f:"Ospedale “Mons. R. Dimiccoli”", city:"Barletta", x:0, y:0},
   H2:{n:"Bonomo · Andria", f:"Ospedale “L. Bonomo”", city:"Andria", x:1.7, y:-7.9},
-  H3:{n:"V. Emanuele II · Bisceglie", f:"Ospedale “Vittorio Emanuele II”", city:"Bisceglie", x:19.4, y:-7.9}
+  H3:{n:"V. Emanuele II · Bisceglie", f:"Ospedale “Vittorio Emanuele II”", city:"Bisceglie", x:19.4, y:-7.9},
+  H4:{n:"Trani", f:"Ospedale di Trani", city:"Trani", x:11.8, y:-3.3},
+  H5:{n:"Canosa", f:"Ospedale di Canosa", city:"Canosa", x:-17.7, y:-9.4},
+  H6:{n:"Altre strutture · Bisceglie", f:"Altre strutture di Bisceglie", city:"Bisceglie, altre strutture", x:18.9, y:-7.3}
 };
 // km est/nord rispetto all'ospedale di Barletta, ricavati da latitudine e longitudine dei comuni
 const COM = {"Barletta":[0.5,1.3],"Andria":[1.6,-8.9],"Trani":[11.8,-3.3],"Bisceglie":[18.9,-7.3],"Canosa di Puglia":[-17.7,-9.4],
@@ -398,22 +401,36 @@ const LIV = {"Medicina Interna":1,"Chirurgia Generale":1,"Ortopedia e Traumatolo
   "Cardiologia":2,"Neurologia":2,"Oncologia":2,"Ematologia":2,"Pediatria":2,"Ginecologia e Ostetricia":2,"Malattie Infettive":2,"Psichiatria (SPDC)":2,"Radioterapia Oncologica":2,
   "Anestesia e Rianimazione":3,"Pronto Soccorso e Medicina d'Urgenza":3,"Neurochirurgia":3};
 const LIV_TXT = {1:"Livello 1 · base",2:"Livello 2 · intermedio",3:"Livello 3 · area critica"};
-// Servizi e altre esperienze svolte fuori dai reparti di degenza: restano nello storico, ma non si assegnano e non hanno livello.
+// Servizi e altre esperienze senza livello di complessità. Quelli che compaiono in REPARTI si assegnano come i reparti;
+// gli altri (es. Erasmus, Endoscopia, Hospice) restano solo nello storico.
 const SERVIZI = ["Laboratorio Analisi","Centro Trasfusionale","Centro Prelievi","Poliambulatorio","Ambulatorio di Urologia","Maternità","Sala Operatoria","Dialisi",
   "Emodinamica","Endoscopia","Terapia del Dolore","Dermatologia","Oncoematologia","Riabilitazione","Riabilitazione Cardiologica","Hospice",
-  "Lungodegenza (Canosa)","RSA (Bisceglie)","Erasmus"];
-// Reparti di degenza di ciascun ospedale (fonte: schede ospedale qsalute.it). Posti e tutor sono di esempio.
-const BIG = ["Medicina Interna","Chirurgia Generale","Pronto Soccorso e Medicina d'Urgenza","Ortopedia e Traumatologia"];
+  "Lungodegenza (Canosa)","RSA (Bisceglie)","Casa Circondariale","Don Uva · Medicina Interna","Don Uva · Riabilitazione","Villa San Giuseppe",
+  "RSA Madre Pia","Riabilitazione Alzheimer","Ospite","Ortofrenico","Erasmus"];
+// Reparti e posti reali, per ospedale e gruppo (coordinamento, dicembre 2026). posti = studenti per periodo.
+// Gruppo A: I anno e I semestre del II anno. Gruppo B: II semestre del II anno e III anno.
 const SUR = ["Santoro","Vitale","Fontana","Caruso","Moretti","Lombardi","Barbieri","Rinaldi","Testa","Gissi","Losito","Dellisanti","Capacchione","Musci","Lattanzio","Cognetti","Ruggiero","Paolillo","Sardella","Cuocci","Fiore","Lamonaca","Pastore"];
-const WARDS = Object.entries({
-  H1:["Anestesia e Rianimazione","Cardiologia","Chirurgia Generale","Ematologia","Gastroenterologia","Ginecologia e Ostetricia","Pronto Soccorso e Medicina d'Urgenza",
-      "Medicina Interna","Nefrologia","Neurologia","Oculistica","Oncologia","Ortopedia e Traumatologia","Otorinolaringoiatria","Pediatria","Psichiatria (SPDC)","Radioterapia Oncologica"],
-  H2:["Anestesia e Rianimazione","Cardiologia","Chirurgia Generale","Chirurgia Plastica e Ricostruttiva","Ginecologia e Ostetricia","Medicina Interna","Nefrologia",
-      "Neurochirurgia","Neurologia","Oculistica","Ortopedia e Traumatologia","Pediatria","Urologia","Pronto Soccorso e Medicina d'Urgenza"],
-  H3:["Anestesia e Rianimazione","Cardiologia","Chirurgia Generale","Ginecologia e Ostetricia","Malattie Infettive","Pronto Soccorso e Medicina d'Urgenza",
-      "Medicina Interna","Ortopedia e Traumatologia","Pediatria","Psichiatria (SPDC)"]
-}).flatMap(([h,list]) => list.map(a => ({h, a, posti: BIG.includes(a) ? 6 : 4}))) // posti = Guide × 2 (rapporto max 1:2); valori di esempio
-  .map((w,i) => ({id:"w"+(i+1), ...w, tutor:`Inf. ${"ABCDFGLMNPRS"[i%12]}. ${SUR[i%SUR.length]}`}));
+const REPARTI = {
+  H1:{A:{"Medicina Interna":4,"Ortopedia e Traumatologia":6,"Oculistica":4,"Chirurgia Generale":4,"Cardiologia":4,"Centro Trasfusionale":4,"Laboratorio Analisi":4,
+        "Otorinolaringoiatria":6,"Nefrologia":4,"Neurologia":4,"Ginecologia e Ostetricia":2,"Gastroenterologia":4,"Poliambulatorio":6},
+      B:{"Pronto Soccorso e Medicina d'Urgenza":4,"Anestesia e Rianimazione":6,"Dialisi":4,"Sala Operatoria":4,"Oncologia":4,"Ematologia":4,"Pediatria":4,
+        "Dermatologia":1,"Terapia del Dolore":2,"Psichiatria (SPDC)":6}},
+  H2:{A:{"Cardiologia":4,"Ambulatorio di Urologia":2,"Urologia":2,"Chirurgia Plastica e Ricostruttiva":4,"Laboratorio Analisi":4,"Medicina Interna":4,
+        "Chirurgia Generale":4,"Neurologia":4,"Ortopedia e Traumatologia":4,"Ginecologia e Ostetricia":2},
+      B:{"Sala Operatoria":6,"Anestesia e Rianimazione":6,"Dialisi":2,"Emodinamica":2,"Pediatria":8,"Neurochirurgia":6}},
+  H3:{A:{"Chirurgia Generale":2,"Medicina Interna":4,"Ortopedia e Traumatologia":4,"Cardiologia":4,"Ginecologia e Ostetricia":4,"Laboratorio Analisi":2},
+      B:{"Sala Operatoria":4,"Anestesia e Rianimazione":6,"Pronto Soccorso e Medicina d'Urgenza":6,"Malattie Infettive":4,"Pediatria":4}},
+  H4:{B:{"Sala Operatoria":4,"Oncoematologia":2,"Casa Circondariale":2}},
+  H5:{A:{"Lungodegenza (Canosa)":4,"Riabilitazione Cardiologica":2}, B:{"Sala Operatoria":2}},
+  // "Don Uva · Medicina Interna": posti non indicati nella lista, 2 per decisione del coordinamento
+  H6:{B:{"Don Uva · Medicina Interna":2,"Don Uva · Riabilitazione":4,"Villa San Giuseppe":2,"RSA Madre Pia":2,"Riabilitazione Alzheimer":2,"Ospite":2,"Ortofrenico":2}}
+};
+const WARDS = Object.entries(REPARTI).flatMap(([h,gr]) => Object.entries(gr).flatMap(([g,list]) => Object.entries(list).map(([a,posti]) => ({h, a, g, posti}))))
+  .map((w,i) => ({id:"w"+(i+1), ...w, tutor:`Inf. ${"ABCDFGLMNPRS"[i%12]}. ${SUR[i%SUR.length]}`}));   // shortcut: tutor di esempio
+// Gruppo di reparti dell'anno di corso nel periodo che inizia il giorno g: il II anno passa al gruppo B nel II semestre (da marzo).
+const semestre = g => { const m = +g.slice(5,7); return m >= 3 && m <= 9 ? 2 : 1; };
+const gruppo = (anno, g=ORA) => anno === 1 ? "A" : anno === 3 ? "B" : semestre(g) === 1 ? "A" : "B";
+const GRUPPO_TXT = {A:"Gruppo A · I anno e I semestre del II", B:"Gruppo B · II semestre del II anno e III anno"};
 // Studenti reali da dati.js (I, II e III anno): nomi ridotti a Cognome N. e matricole oscurate.
 // ore = ore già svolte prima del periodo in corso (dal registro ore); hist = tirocini già svolti, dai PDF dei reparti
 // (II anno: reparti del I anno; III anno: 6 reparti tra I, II e III anno).
@@ -496,11 +513,11 @@ const senzaAC = s => s.anno === 3 && !prima(s).some(h => AC(h[0]));
 // Sorteggio per i pari merito: fisso per il periodo, così la proposta non cambia a ogni apertura
 const sorte = s => [...(s.n + s.m + ORA)].reduce((h,c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
 // Dati di un reparto per uno studente. occ = studenti già messi in quel reparto.
-// I reparti di livello superiore all'anno di corso sono esclusi (adatto = false).
+// Sono adatti solo i reparti del gruppo dell'anno di corso (A o B): gli altri sono esclusi (adatto = false).
 // score = la parte "morbida": complessità dell'anno 15, ospedale nuovo 10, distribuzione uniforme 10, preferenze e distanza fino a W.pref.
 function fit(s,w,W,occ=0){
   const p = prima(s), d = km(s,w.h), done = p.some(h=>h[0]===w.a), seen = p.some(h=>h[1]===w.h);
-  const liv = LIV[w.a], adatto = liv <= s.anno, pieno = liv === s.anno;   // pieno = complessità proprio dell'anno
+  const liv = LIV[w.a], adatto = w.g === gruppo(s.anno), pieno = liv === s.anno;   // pieno = complessità proprio dell'anno
   const near = d==null ? 0.5 : 1-Math.min(d,60)/60;   // domicilio non indicato: punteggio neutro
   const prefIdx = s.pref.findIndex(p => p===w.id || p===w.h), prefScore = prefIdx<0 ? 0 : [1,.7,.4][prefIdx];
   const score = (15*(pieno ? 1 : 0.4) + 10*!seen + 10*(1-occ/w.posti) + W.pref*(0.6*prefScore + 0.4*near)) / (35+W.pref) * 100;
@@ -552,8 +569,8 @@ const M = [
 const $ = id => document.getElementById(id);
 const esc = t => String(t ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const chip = (a,extra="") => LIV[a] ? `<span class="chip l${LIV[a]}" title="${LIV_TXT[LIV[a]]}">${esc(a)}${extra}</span>`
-  : `<span class="chip srv" title="Servizio: non si assegna">${esc(a)}${extra}</span>`;
-const livChip = a => `<span class="chip l${LIV[a]}">${LIV_TXT[LIV[a]]}</span>`;
+  : `<span class="chip srv" title="Servizio o struttura senza livello di complessità">${esc(a)}${extra}</span>`;
+const livChip = a => LIV[a] ? `<span class="chip l${LIV[a]}">${LIV_TXT[LIV[a]]}</span>` : `<span class="chip srv">Servizio</span>`;
 const wardName = w => w ? `${w.a} · ${H[w.h].n}` : "—";
 const recs = sid => A.filter(a=>a.sid===sid);
 const rec = (sid,d) => A.find(a=>a.sid===sid&&a.d===d);
@@ -673,7 +690,7 @@ const LEVELS = [[10,"Poco"],[20,"Abbastanza"],[30,"Molto"]];
 const used = R => R.reduce((o,r)=>(r.w && (o[r.w.id]=(o[r.w.id]||0)+1), o), {});
 const issues = (r,u) => r.blocked ? [`Non assegnabile: manca ${reqMancanti(r.s).map(([,l])=>l.split(" (")[0].toLowerCase()).join(", ")}`]
   : !r.w ? ["Senza reparto"]
-  : [!r.f.adatto && `Livello ${r.f.liv}, sopra il ${ANNI[r.s.anno].label}: scelta del coordinatore`, r.f.done && "Ripete un reparto già fatto", u[r.w.id]>r.w.posti && "Reparto oltre i posti", r.f.d>30 && `Lontano da casa (${r.f.d} km)`].filter(Boolean);
+  : [!r.f.adatto && `Reparto del gruppo ${r.w.g}, non previsto per il ${ANNI[r.s.anno].label} in questo periodo: scelta del coordinatore`, r.f.done && "Ripete un reparto già fatto", u[r.w.id]>r.w.posti && "Reparto oltre i posti", r.f.d>30 && `Lontano da casa (${r.f.d} km)`].filter(Boolean);
 const sig = () => JSON.stringify(assignment().map(r=>[r.s.id, r.w?.id]));
 
 C.assegnazione = () => {
@@ -734,7 +751,7 @@ function stepCriteria(){
       <dl class="kv big">
         <dt>Assegnabili</dt><dd class="num">${R.filter(r=>!r.blocked).length} su ${R.length}</dd>
         <dt>In un reparto nuovo</dt><dd class="num">${ok.filter(r=>!r.f.done).length} su ${ok.length}</dd>
-        <dt>Reparti adatti senza studenti</dt><dd class="num">${WARDS.filter(w=>LIV[w.a]<=st.anno && !u[w.id]).length}</dd>
+        <dt>Reparti adatti senza studenti</dt><dd class="num">${WARDS.filter(w=>w.g===gruppo(st.anno) && !u[w.id]).length}</dd>
         ${st.anno===3 ? `<dt>Area critica a chi non l'ha fatta</dt><dd class="num">${ok.filter(r=>r.ac && AC(r.w.a)).length} su ${R.filter(r=>r.ac).length}</dd>` : ""}
         <dt>Preferenza accolta</dt><dd class="num">${conPref.length ? `${conPref.filter(r=>r.f.prefIdx>=0).length} su ${conPref.length}` : "—"}</dd>
         <dt>Distanza media da casa</dt><dd class="num">${conKm.length ? Math.round(avgKm)+" km" : "—"}</dd>
@@ -754,8 +771,8 @@ function stepReview(){
   const Y = SY(), senzaDati = Y.filter(s=>!s.erasmus && reqOk(s) && !s.com).length, erasmus = Y.filter(s=>s.erasmus).length, bloccati = R.filter(r=>r.blocked).length;
   const options = r => { const uu = {...u}; if (r.w) uu[r.w.id]--;
     return `<option value="">— Nessun reparto —</option>` + Object.entries(H).map(([hid,h])=>`<optgroup label="${h.n}">${WARDS.filter(w=>w.h===hid).map(w=>{
-      const free = w.posti-(uu[w.id]||0), troppo = LIV[w.a] > r.s.anno;
-      return `<option value="${w.id}" ${r.w?.id===w.id?"selected":""}>${esc(w.a)} · ${free>0?`${free} ${free===1?"posto libero":"posti liberi"}`:"pieno"}${troppo?` · livello ${LIV[w.a]}, sopra l'anno`:""}</option>`;}).join("")}</optgroup>`).join(""); };
+      const free = w.posti-(uu[w.id]||0), troppo = w.g !== gruppo(r.s.anno);
+      return `<option value="${w.id}" ${r.w?.id===w.id?"selected":""}>${esc(w.a)} · ${free>0?`${free} ${free===1?"posto libero":"posti liberi"}`:"pieno"}${troppo?` · gruppo ${w.g}, non previsto per l'anno`:""}</option>`;}).join("")}</optgroup>`).join(""); };
   const fine = r => [r.f.done?"":"Reparto nuovo", r.f.seen?"ospedale già visto":"ospedale nuovo", r.f.d==null?"domicilio non indicato":`${r.f.d} km da casa`, r.f.prefIdx>=0?`${r.f.prefIdx+1}ª preferenza accolta`:""].filter(Boolean).join(" · ");
 
   return `<div class="review">
@@ -778,7 +795,7 @@ function stepReview(){
           <div class="who"><b>${esc(r.s.n)}</b><small class="num">media ${fmtMedia(r.s)} · ${esc(r.s.com||"domicilio —")}</small></div>
           <div class="to">${editing
             ? `<select data-ov="${r.s.id}" aria-label="Reparto per ${esc(r.s.n)}">${options(r)}</select>`
-            : r.w ? `<b>${esc(r.w.a)}</b><small>${esc(H[r.w.h].n)} · livello ${LIV[r.w.a]}</small>` : `<b class="muted">Nessun reparto</b>`}</div>
+            : r.w ? `<b>${esc(r.w.a)}</b><small>${esc(H[r.w.h].n)}${LIV[r.w.a] ? ` · livello ${LIV[r.w.a]}` : ""}</small>` : `<b class="muted">Nessun reparto</b>`}</div>
           <div class="note">${iss.length ? iss.map(t=>`<span class="flag">${t}</span>`).join("") : r.w ? `<span class="muted">${fine(r)}</span>` : ""}
             ${auto && !r.manual && r.w && !r.best ? `<small>Il reparto ideale era già stato preso da chi è più in alto.</small>` : ""}
             ${auto && r.manual ? `<small>Modificato a mano</small>` : ""}
@@ -915,13 +932,14 @@ function scaricaStorico(){
     .map(s => [s.m||"", s.email||"", s.n, ANNI[s.anno].label, ...prima(s).flatMap(([a,h]) => [a, H[h]?.city || ""])]);
   const ws = XLSX.utils.aoa_to_sheet([head, ...rows]);
   ws["!cols"] = head.map((h,i) => ({wch: i===1 ? 28 : i===2 ? 24 : h.startsWith("Reparto") ? 30 : 12}));
-  const el = XLSX.utils.aoa_to_sheet([["Reparto","Livello","Ospedali dove c'è"], ...Object.keys(LIV).map(a => [a, LIV_TXT[LIV[a]], Object.keys(H).filter(h=>WARDS.some(w=>w.h===h&&w.a===a)).map(h=>H[h].city).join(", ")]),
-    ...SERVIZI.map(a => [a, "Servizio (non si assegna)", ""])]);
+  const dove = a => [...new Set(WARDS.filter(w=>w.a===a).map(w=>H[w.h].city))].join(", ");
+  const el = XLSX.utils.aoa_to_sheet([["Reparto","Livello","Ospedali dove c'è"], ...Object.keys(LIV).map(a => [a, LIV_TXT[LIV[a]], dove(a)]),
+    ...SERVIZI.map(a => [a, "Servizio", dove(a)])]);
   el["!cols"] = [{wch:38},{wch:26},{wch:30}];
   const istr = XLSX.utils.aoa_to_sheet([["Come compilare"],
     ["Una riga per studente del II e III anno. Lo studente si riconosce dalla mail o dalla matricola: non cambiarle."],
     ["Scrivi i reparti già svolti in ordine: Reparto 1 è il primo tirocinio. Non serve riempire tutte le caselle (massimo 15)."],
-    ["Il nome del reparto deve essere scritto come nel foglio \"Elenco reparti\", che ha anche i servizi (laboratorio, trasfusionale, poliambulatorio…). Ospedale: Barletta, Andria o Bisceglie (facoltativo ma consigliato)."],
+    ["Il nome del reparto deve essere scritto come nel foglio \"Elenco reparti\", che ha anche i servizi (laboratorio, trasfusionale, poliambulatorio…). Ospedale: Barletta, Andria, Bisceglie, Trani o Canosa (facoltativo ma consigliato)."],
     ["Le righe senza reparti vengono ignorate. Il I anno parte da zero e non va inserito."],
     ["Il reparto del periodo in corso non va scritto: lo aggiunge il portale quando pubblichi l'assegnazione."]]);
   istr["!cols"] = [{wch:110}];
@@ -1005,7 +1023,7 @@ C.storico = () => {
       ${puoModificare() ? "" : `<p class="small muted">Demo: lo storico caricato resta in memoria fino al ricaricamento della pagina.</p>`}
       <ol class="steps">
         <li><span><b>Scarica l'elenco da compilare</b><button class="linkbtn" data-action="stor-scarica">tirocini-svolti.xlsx</button>: una riga per studente del II e III anno, già compilata con quello che c'è nel portale.</span></li>
-        <li><span><b>Compila le caselle Reparto 1, Reparto 2…</b>In ordine, fino a 15. Non serve riempirle tutte. Accanto, l'ospedale (Barletta, Andria o Bisceglie). I nomi dei reparti sono nel foglio "Elenco reparti".</span></li>
+        <li><span><b>Compila le caselle Reparto 1, Reparto 2…</b>In ordine, fino a 15. Non serve riempirle tutte. Accanto, l'ospedale (Barletta, Andria, Bisceglie, Trani o Canosa). I nomi dei reparti sono nel foglio "Elenco reparti".</span></li>
         <li><span><b>Caricalo qui e controlla l'anteprima</b>Per chi ha almeno un reparto nella riga, lo storico viene sostituito con quello del file.</span></li>
       </ol>
       <div class="imp-drop"><label class="flabel" for="stor-file">File Excel compilato</label><input type="file" id="stor-file" accept=".xlsx,.xls"></div>
@@ -1235,13 +1253,13 @@ function saveForm(){
 C.reparti = () => { const ok = assignment().filter(r=>r.w), sel = st.repH || "H1";
   // un ospedale alla volta, scelto con le schede: niente pagina lunghissima
   return `<div class="section-tabs" role="group" aria-label="Ospedale">${Object.entries(H).map(([id,h])=>`<button data-action="rep-h" data-v="${id}" aria-pressed="${id===sel}">${h.city} <span class="muted num">· ${ok.filter(r=>r.w.h===id).length} studenti</span></button>`).join("")}</div>
-  <p class="small muted">Livelli di complessità e posti sono una proposta da confermare. Ogni Guida segue al massimo 2 studenti.</p>` +
+  <p class="small muted">Posti reali per periodo (coordinamento, dicembre 2026). <b>Gruppo A</b>: I anno e I semestre del II anno. <b>Gruppo B</b>: II semestre del II anno e III anno. Ogni Guida segue al massimo 2 studenti; i tutor sono di esempio.</p>` +
   Object.entries(H).filter(([id])=>id===sel).map(([id,h])=>`<div class="card">
     <div class="card-h"><div><h2>${h.f}</h2><p class="muted small">${h.city} · ${WARDS.filter(w=>w.h===id).length} reparti</p></div><span class="muted num small">${ok.filter(r=>r.w.h===id).length} studenti assegnati</span></div>
-    <div class="tbl-wrap"><table><thead><tr><th>Reparto</th><th>Tipo</th><th>Tutor</th><th title="Ogni Guida segue al massimo 2 studenti">Guide</th><th>Posti</th><th>Assegnati · ${ANNI[st.anno].label}</th></tr></thead><tbody>
+    <div class="tbl-wrap"><table><thead><tr><th>Reparto</th><th>Gruppo</th><th>Tipo</th><th>Tutor</th><th title="Ogni Guida segue al massimo 2 studenti">Guide</th><th>Posti</th><th>Assegnati · ${ANNI[st.anno].label}</th></tr></thead><tbody>
     ${WARDS.filter(w=>w.h===id).map(w=>{const who = ok.filter(r=>r.w.id===w.id);
-      return `<tr><td><b style="font-weight:600">${w.a}</b></td><td>${livChip(w.a)}</td>
-      <td class="muted">${w.tutor}</td><td class="num">${w.posti/2}</td>
+      return `<tr><td><b style="font-weight:600">${w.a}</b></td><td title="${GRUPPO_TXT[w.g]}"><span class="chip${w.g===gruppo(st.anno)?" ok":""}">${w.g}</span></td><td>${livChip(w.a)}</td>
+      <td class="muted">${w.tutor}</td><td class="num">${Math.ceil(w.posti/2)}</td>
       <td><div class="cap" aria-label="${who.length} su ${w.posti} posti">${Array.from({length:Math.max(w.posti,who.length)},(_,k)=>`<i class="${k<who.length?"on":""}"></i>`).join("")}</div></td>
       <td>${who.map(r=>esc(r.s.n)).join(", ")||'<span class="muted">—</span>'}</td></tr>`}).join("")}
     </tbody></table></div></div>`).join(""); };
@@ -1421,7 +1439,7 @@ P.home = () => {
     <div class="grid2">
     <div class="card hero">
       <p class="label">Il tuo reparto · ${PERIODO}</p>
-      <div><div class="ward">${esc(r.w.a)}</div><p class="muted">${esc(H[r.w.h].n)} · ${LIV_TXT[LIV[r.w.a]].toLowerCase()}</p></div>
+      <div><div class="ward">${esc(r.w.a)}</div><p class="muted">${esc(H[r.w.h].n)}${LIV[r.w.a] ? ` · ${LIV_TXT[LIV[r.w.a]].toLowerCase()}` : ""}</p></div>
       <dl class="kv"><dt>Turno</dt><dd>07:00 – 14:00, lunedì–venerdì</dd><dt>Tutor</dt><dd>${esc(r.w.tutor)}</dd><dt>Distanza</dt><dd class="num">${r.f.d==null?"Domicilio non indicato":`${r.f.d} km da ${esc(s.com)}`}</dd></dl>
       <div class="why"><b>Perché questo reparto</b><div class="chips">${reasons(r.f)}</div></div>
     </div>
@@ -1532,7 +1550,7 @@ function guideView(){
     tir:["Il tirocinio", [
       card("Che cos'è", `<p>È la parte pratica del corso: si impara in reparto, accanto a un infermiere <b>Guida</b>. Le ore sono obbligatorie e le assenze vanno recuperate.</p>`),
       card("Come è organizzato", ul([
-        "L'anno è diviso in <b>periodi di 4–6 settimane</b>: in ogni periodo sei in un reparto diverso, in uno dei tre ospedali (Barletta, Andria, Bisceglie).",
+        "L'anno è diviso in <b>periodi di 4–6 settimane</b>: in ogni periodo sei in un reparto diverso, negli ospedali di Barletta, Andria, Bisceglie, Trani e Canosa o in altre strutture di Bisceglie.",
         "Nel triennio fai <b>5–6 esperienze</b> in reparti diversi. I periodi non cadono mai durante le sessioni d'esame.",
         "Turno dal lunedì al venerdì, dalle 7:00 alle 14:00.",
         "Ogni Guida segue al massimo <b>2 studenti</b>."])),
@@ -1682,7 +1700,7 @@ function loginView(){
   const note = `<p class="muted small">Accesso dimostrativo: la password non viene ancora verificata.</p>`;
   const back = `<button type="button" class="linkbtn" data-action="login-back">← Indietro</button>`;
   if (!st.loginAs) return `<div class="login">
-    <div><h1>Accedi al portale tirocini</h1><p class="muted" style="margin-top:6px">Corso di Laurea in Infermieristica · ospedali di Barletta, Andria e Bisceglie.</p></div>
+    <div><h1>Accedi al portale tirocini</h1><p class="muted" style="margin-top:6px">Corso di Laurea in Infermieristica · ospedali di Barletta, Andria, Bisceglie, Trani e Canosa.</p></div>
     <div class="otp-grid">
       ${st.otp.step==="mail" ? `<form class="card login-form otp" data-form="otp" novalidate>
         <div><p class="label">Studenti e coordinatore</p><h2>Accedi con la tua mail</h2></div>

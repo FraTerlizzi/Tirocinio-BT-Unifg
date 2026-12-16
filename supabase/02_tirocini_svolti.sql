@@ -6,7 +6,7 @@ create table if not exists public.tirocini_svolti (
   email     text not null references public.iscritti(email) on delete cascade on update cascade,
   n         smallint not null check (n between 1 and 15),
   reparto   text not null,
-  ospedale  text check (ospedale in ('H1','H2','H3')),   -- H1 Barletta, H2 Andria, H3 Bisceglie; vuoto = non indicato
+  ospedale  text check (ospedale in ('H1','H2','H3')),   -- H1 Barletta, H2 Andria, H3 Bisceglie (H4-H6: vedi 06); vuoto = non indicato
   periodo   text,   -- vuoto = tirocinio precedente; altrimenti inizio del periodo in cui è stato assegnato (es. 2026-11-24)
   aggiornato_il timestamptz not null default now(),
   primary key (email, n)

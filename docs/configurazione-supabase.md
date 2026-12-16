@@ -42,6 +42,10 @@ Per chi deve **modificare come il coordinatore** (account, tirocini svolti, ore)
 L'amministratore entra con la sua mail e il codice e vede le pagine del coordinatore, con la scritta "Amministratore" in alto. Nessuno, nemmeno l'amministratore, può cancellare il coordinatore dall'elenco.
 Se in futuro riesegui lo script 1 o il 3, riesegui anche questo.
 
+## 1e. Sedi di Trani, Canosa e altre strutture di Bisceglie
+
+In **SQL Editor › New query** incolla [`supabase/06_ospedali_trani_canosa.sql`](../supabase/06_ospedali_trani_canosa.sql) e premi **Run**. Serve una volta sola: lo storico dei tirocini accetta anche i codici H4 (Trani), H5 (Canosa) e H6 (altre strutture di Bisceglie). Senza, la pubblicazione di un'assegnazione in queste sedi non si salva.
+
 ## 2. Fai mandare un codice invece di un link
 > **Prima collega Brevo (sezione 6).** Sui progetti gratuiti Supabase non lascia modificare oggetto e testo dei modelli finché usa il suo servizio mail incluso: i campi restano bloccati.
 

@@ -17,7 +17,7 @@ import argparse, json, re
 from pathlib import Path
 from openpyxl import load_workbook
 
-CITTA = {"barletta": "H1", "andria": "H2", "bisceglie": "H3"}
+CITTA = {"barletta": "H1", "andria": "H2", "bisceglie": "H3", "trani": "H4", "canosa": "H5"}
 ORE_SETTIMANA_RECUPERO, MONTE_I_ANNO = 42, 570   # 570 - 528 = 42: il registro conta "1 settimana" di debito fino a 42 h
 
 
