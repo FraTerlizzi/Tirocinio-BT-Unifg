@@ -96,6 +96,13 @@ Senza Brevo i codici arrivano solo ai membri del team Supabase, al massimo 2 all
 - **Brevo › Transazionale › Email › Log**: se è vuoto, Supabase non è riuscito a collegarsi (Host, Port, Username o chiave sbagliati). Se c'è la mail con stato *Consegnata*, guarda nello spam.
 - Tra una richiesta e l'altra aspetta almeno 1 minuto.
 
+## 7. Ore già svolte
+1. **SQL Editor › New query**: incolla [`supabase/04_ore_pregresse.sql`](../supabase/04_ore_pregresse.sql) e premi **Run**. Aggiunge le ore già svolte a ogni studente.
+2. Entra come coordinatore, scegli l'anno e vai in **Presenze › Riepilogo ore › Ore già svolte prima del periodo in corso**.
+3. Scarica `ore-gia-svolte.xlsx`, scrivi le ore del registro nella colonna **Ore già svolte** (vuoto per chi era in Erasmus) e ricaricalo. Controlla l'anteprima e premi **Carica le ore**.
+
+Le ore si sommano alle timbrature nel monte ore. Si correggono anche una per una da **Studenti › Modifica dati**.
+
 ## Cosa NON c'è ancora (fase successiva)
-In questa fase sono **reali** l'accesso, l'elenco degli studenti e i tirocini svolti. Requisiti, assegnazioni, presenze e messaggi restano per ora nella pagina e si azzerano ricaricando: verranno spostati nel database nella fase successiva.
+In questa fase sono **reali** l'accesso, l'elenco degli studenti, i tirocini svolti e le ore già svolte. Requisiti, assegnazioni, presenze e messaggi restano per ora nella pagina e si azzerano ricaricando: verranno spostati nel database nella fase successiva.
 L'accesso dell'Incarico di Funzione Amministrativa è ancora dimostrativo.

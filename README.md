@@ -18,7 +18,7 @@ Prototipo di portale per organizzare i tirocini del **Corso di Laurea in Infermi
   - gestione studenti;
   - **tirocini svolti** (II e III anno): i reparti già fatti di ogni studente, fino a 15 caselle (Reparto 1, Reparto 2…), da inserire a mano o con un file Excel scaricato dal portale già compilato con gli studenti. L'assegnazione non ripete i reparti già fatti e fa scegliere prima chi ha più reparti da fare. Il I anno parte da zero; a ogni assegnazione pubblicata il reparto si aggiunge da solo allo storico;
   - reparti con Guide e posti;
-  - presenze con QR e monte ore annuale;
+  - presenze con QR e monte ore annuale: le **ore già svolte** prima del periodo (dal registro ore) si caricano con un file Excel da *Presenze › Riepilogo ore* e si sommano alle timbrature;
   - messaggi.
 - **Area studente**: requisiti mancanti, preferenze (fino a 3 scelte, altre esigenze), reparto assegnato e motivazione, percorso, timbratura con QR, calendario dei turni, messaggi al coordinatore.
 
@@ -26,20 +26,22 @@ Le regole (assegnazione, rapporto Guida-studente 1:2, debito orario del 10%, ecc
 
 ## Accesso reale (in costruzione)
 Studenti e coordinatore entrano con la **mail @unifg.it** e un **codice** ricevuto per mail (Supabase, regione UE). Entra solo chi è nell'elenco caricato dal coordinatore da *Studenti › Importa elenco*.
-- Database e regole di sicurezza: [`supabase/01_accesso.sql`](supabase/01_accesso.sql) (accesso) e [`supabase/02_tirocini_svolti.sql`](supabase/02_tirocini_svolti.sql) (tirocini svolti: lo studente vede solo i suoi, il coordinatore tutti).
+- Database e regole di sicurezza: [`supabase/01_accesso.sql`](supabase/01_accesso.sql) (accesso), [`supabase/02_tirocini_svolti.sql`](supabase/02_tirocini_svolti.sql) (tirocini svolti: lo studente vede solo i suoi, il coordinatore tutti), [`supabase/03_visualizzatore.sql`](supabase/03_visualizzatore.sql) (profilo in sola lettura) e [`supabase/04_ore_pregresse.sql`](supabase/04_ore_pregresse.sql) (ore già svolte).
 - Configurazione passo passo: [`docs/configurazione-supabase.md`](docs/configurazione-supabase.md).
 - La demo con dati di esempio resta disponibile da "Esplora la demo".
 
 ## Dati
-- **I e III anno**: studenti reali dal registro ufficiale. I nomi sono ridotti a *Cognome N.* e le matricole oscurate (es. `6342**`). Media, domicilio e tirocini svolti non sono nel registro e si completano dalla sezione Studenti.
-- **II anno**: studenti di esempio inventati.
-- **Monte ore e presenze azzerati** per tutti: le ore si accumulano dalle timbrature del periodo, che parte il 24/11/2026. I turni passati si inseriranno a mano più avanti.
+Tutti e tre gli anni sono studenti reali. Nella demo i nomi sono ridotti a *Cognome N.* e le matricole oscurate (es. `6342**`).
+- **I anno** (a.a. 2026/27): dall'elenco degli iscritti; parte da zero ore e senza tirocini svolti.
+- **II anno**: dall'elenco degli iscritti. Ore già svolte dal registro ore; tirocini svolti = i 2 reparti del I anno (2 mesi ciascuno), compresi servizi come laboratorio, trasfusionale, poliambulatorio ed Erasmus.
+- **III anno**: dal registro ore (solo il cognome) con le ore già svolte. I tirocini svolti sono da caricare.
+- Media e domicilio non sono nei registri e si completano dalla sezione Studenti. Le presenze del periodo partono dal 24/11/2026.
 - Posti, tutor e messaggi sono di esempio.
 
-Per aggiornare i dati reali dal file Excel (serve Excel installato):
+I file originali restano fuori dal repository, nella cartella `dati-privati` accanto al progetto. Per rigenerare `dati.js` (serve Python con `openpyxl`):
 
 ```powershell
-powershell -File tools\importa-ore.ps1 -Origine "C:\percorso\ore_tirocinio_studenti.xlsx"
+python tools\importa-dati.py --elenco "..\dati-privati\elenco-studenti-2026-2027.xlsx" --registro "..\dati-privati\ore_tirocinio_studenti.xlsx" --storico "..\dati-privati\tirocini-svolti-II-anno.xlsx"
 ```
 
 ## Provarlo in locale
