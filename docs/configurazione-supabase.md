@@ -33,6 +33,15 @@ Per controllare il portale con i dati reali **senza poter modificare niente**:
 Poi entri dal sito con quella mail e il codice: vedi le pagine del coordinatore con l'avviso "sola lettura". Il database rifiuta qualsiasi modifica fatta da questo profilo. Non compari tra gli studenti né negli Account studenti.
 Se in futuro riesegui lo script 1, riesegui anche questo.
 
+## 1d. Profilo amministratore (facoltativo)
+Per chi deve **modificare come il coordinatore** (account, tirocini svolti, ore) senza essere il coordinatore:
+1. In **SQL Editor › New query** incolla [`supabase/05_amministratore.sql`](../supabase/05_amministratore.sql), dopo gli script da 1 a 4.
+2. Nella sezione 5 togli i `--` davanti alle righe `insert`, metti le mail vere (tutte in minuscolo; anche non @unifg.it), nome e cognome. Le stesse righe servono per aggiungere un visualizzatore.
+3. Premi **Run**.
+
+L'amministratore entra con la sua mail e il codice e vede le pagine del coordinatore, con la scritta "Amministratore" in alto. Nessuno, nemmeno l'amministratore, può cancellare il coordinatore dall'elenco.
+Se in futuro riesegui lo script 1 o il 3, riesegui anche questo.
+
 ## 2. Fai mandare un codice invece di un link
 > **Prima collega Brevo (sezione 6).** Sui progetti gratuiti Supabase non lascia modificare oggetto e testo dei modelli finché usa il suo servizio mail incluso: i campi restano bloccati.
 

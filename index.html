@@ -857,7 +857,7 @@ function leggiCSV(txt){   // alternativa: CSV con colonna "anno"
   return {ok, err};
 }
 C.account = () => {
-  const imp = st.imp, puo = st.real?.ruolo === "coordinatore", db = st.iscrittiDb || [];
+  const imp = st.imp, puo = puoModificare(), db = st.iscrittiDb || [];
   const perAnno = a => imp.ok.filter(r=>r.anno===a).length;
   return `<div class="card" style="display:flex;flex-direction:column;gap:16px">
     <div><h2>Crea gli account degli studenti</h2><p class="muted" style="margin-top:4px">Carica il file Excel dell'anno accademico. Per ogni riga viene creato l'account dello studente: <b>solo dopo</b> lo studente può fare il primo accesso con la sua mail @unifg.it e il codice.</p></div>
@@ -960,7 +960,7 @@ function leggiStorico(buf){
 async function salvaStorico(L){
   // Demo: resta in memoria. Accesso reale del coordinatore: salva nel database (solo studenti con account).
   const dati = L.filter(s => s.email).map(s => ({email:s.email, hist:s.hist.slice(0,MAX_STORICO)}));
-  if (st.real?.ruolo !== "coordinatore" || !sb || !dati.length) return true;
+  if (!puoModificare() || !sb || !dati.length) return true;
   const { error } = await sb.rpc("salva_storico", { dati });
   if (error){ toast("Storico non salvato nel database: " + error.message); return false; }
   return true;
@@ -993,7 +993,7 @@ C.storico = () => {
     </div>
     <div class="card" style="display:flex;flex-direction:column;gap:16px">
       <div><h2>Carica i tirocini già svolti</h2><p class="muted" style="margin-top:4px">Servono all'assegnazione: chi ha già fatto un reparto non lo ripete e sceglie prima chi ha più reparti da fare. Il file vale per II e III anno insieme.</p></div>
-      ${st.real?.ruolo === "coordinatore" ? "" : `<p class="small muted">Demo: lo storico caricato resta in memoria fino al ricaricamento della pagina.</p>`}
+      ${puoModificare() ? "" : `<p class="small muted">Demo: lo storico caricato resta in memoria fino al ricaricamento della pagina.</p>`}
       <ol class="steps">
         <li><span><b>Scarica l'elenco da compilare</b><button class="linkbtn" data-action="stor-scarica">tirocini-svolti.xlsx</button>: una riga per studente del II e III anno, già compilata con quello che c'è nel portale.</span></li>
         <li><span><b>Compila le caselle Reparto 1, Reparto 2…</b>In ordine, fino a 15. Non serve riempirle tutte. Accanto, l'ospedale (Barletta, Andria o Bisceglie). I nomi dei reparti sono nel foglio "Elenco reparti".</span></li>
@@ -1073,7 +1073,7 @@ function leggiOre(buf){
 async function salvaOre(L){
   // Demo: resta in memoria. Accesso reale del coordinatore: salva nel database (solo studenti con account).
   const dati = L.filter(s => s.email).map(s => ({email:s.email, ore:s.ore || 0}));
-  if (st.real?.ruolo !== "coordinatore" || !sb || !dati.length) return true;
+  if (!puoModificare() || !sb || !dati.length) return true;
   const { error } = await sb.rpc("salva_ore_pregresse", { dati });
   if (error){ toast("Ore non salvate nel database: " + error.message); return false; }
   return true;
@@ -1089,7 +1089,7 @@ function caricaOreCard(){
   const imp = st.impO, Y = SY(), con = Y.filter(s => s.ore).length;
   return `<div class="card" style="display:flex;flex-direction:column;gap:16px">
     <div><h2>Ore già svolte prima del periodo in corso</h2><p class="muted" style="margin-top:4px">Le ore del registro si sommano alle timbrature. ${ANNI[st.anno].label}: ${con} studenti su ${Y.length} con ore caricate. Si possono correggere anche una per una da Studenti › Modifica dati.</p></div>
-    ${st.real?.ruolo === "coordinatore" ? "" : `<p class="small muted">${st.real ? "Sola lettura: le ore le carica il coordinatore." : "Demo: le ore caricate restano in memoria fino al ricaricamento della pagina."}</p>`}
+    ${puoModificare() ? "" : `<p class="small muted">${st.real ? "Sola lettura: le ore le carica il coordinatore." : "Demo: le ore caricate restano in memoria fino al ricaricamento della pagina."}</p>`}
     <ol class="steps">
       <li><span><b>Scarica l'elenco da compilare</b><button class="linkbtn" data-action="ore-scarica">ore-gia-svolte.xlsx</button>: una riga per studente, con le ore già presenti nel portale.</span></li>
       <li><span><b>Scrivi le ore del registro</b>Nella colonna "Ore già svolte". Lascia vuoto per chi non ha ore (es. Erasmus).</span></li>
@@ -1631,6 +1631,8 @@ async function otpVerifica(){
   await entraConSessione(data.session, true);
 }
 const idDaIscritto = r => "u-" + r.email;
+// Coordinatore e amministratore salvano nel database; il visualizzatore e la demo restano in memoria
+const puoModificare = () => ["coordinatore","amministratore"].includes(st.real?.ruolo);
 // Gli iscritti dal database prendono il posto dei dati di esempio dello stesso anno
 function unisciIscritti(rows){
   const anniDb = new Set(rows.map(r=>r.anno));
@@ -1654,8 +1656,9 @@ async function entraConSessione(session, nuovo){
     return toast("Questa mail non risulta tra gli iscritti ai tirocini. Contatta il coordinatore.");
   }
   st.real = {email, nome:`${me.nome} ${me.cognome}`, ruolo:me.ruolo};
-  // Il visualizzatore vede le pagine del coordinatore; scrivere nel database glielo impediscono le regole (03_visualizzatore.sql)
-  if (me.ruolo === "coordinatore" || me.ruolo === "visualizzatore"){ await caricaIscritti(); st.role = "coord"; }
+  // Amministratore e visualizzatore vedono le pagine del coordinatore. L'amministratore modifica come lui (05_amministratore.sql);
+  // al visualizzatore scrivere nel database lo impediscono le regole (03_visualizzatore.sql)
+  if (["coordinatore","amministratore","visualizzatore"].includes(me.ruolo)){ await caricaIscritti(); st.role = "coord"; }
   else { unisciIscritti([me]); await caricaStorico(); st.me = idDaIscritto(me); st.role = "stud"; }
   st.view = NAV[st.role][0][0]; st.loginAs = null; st.otp = {step:"mail", email:""}; st.editing = null;
   render(); scrollTo({top:0});
@@ -1753,7 +1756,7 @@ function render(){
   const exit = `<button class="btn ghost sm" data-action="logout">Esci</button>`;
   const rep = WARDS.find(w=>w.id===st.qrWard);
   $("who").innerHTML = st.role==="coord"
-    ? `<span class="avatar" aria-hidden="true">${esc((st.real?.nome || COORD.n).split(" ").map(x=>x[0]).join("").slice(0,2))}</span><span><b>${esc(st.real?.nome || COORD.n)}</b><br>${st.real?.ruolo==="visualizzatore" ? "Visualizzatore (sola lettura)" : "Coordinatore tirocini"} · ${st.real ? esc(st.real.email) : "demo"}</span>${exit}`
+    ? `<span class="avatar" aria-hidden="true">${esc((st.real?.nome || COORD.n).split(" ").map(x=>x[0]).join("").slice(0,2))}</span><span><b>${esc(st.real?.nome || COORD.n)}</b><br>${{visualizzatore:"Visualizzatore (sola lettura)", amministratore:"Amministratore (modifica come il coordinatore)"}[st.real?.ruolo] || "Coordinatore tirocini"} · ${st.real ? esc(st.real.email) : "demo"}</span>${exit}`
     : st.role==="caposala"
     ? `<span class="avatar" aria-hidden="true">IF</span><span><b>Incarico di Funzione Amministrativa · ${esc(rep.a)}</b><br>${esc(H[rep.h].f)} · ${H[rep.h].city}</span>${exit}`
     : `<span class="avatar" aria-hidden="true">${esc(student(st.me).n.split(" ").map(x=>x[0]).join("").slice(0,2))}</span><span><b>${esc(student(st.me).n)}</b><br>Studente · ${ANNI[student(st.me).anno].label}</span>${exit}`;

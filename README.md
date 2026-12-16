@@ -26,7 +26,7 @@ Le regole (assegnazione, rapporto Guida-studente 1:2, debito orario del 10%, ecc
 
 ## Accesso reale (in costruzione)
 Studenti e coordinatore entrano con la **mail @unifg.it** e un **codice** ricevuto per mail (Supabase, regione UE). Entra solo chi è nell'elenco caricato dal coordinatore da *Studenti › Importa elenco*.
-- Database e regole di sicurezza: [`supabase/01_accesso.sql`](supabase/01_accesso.sql) (accesso), [`supabase/02_tirocini_svolti.sql`](supabase/02_tirocini_svolti.sql) (tirocini svolti: lo studente vede solo i suoi, il coordinatore tutti), [`supabase/03_visualizzatore.sql`](supabase/03_visualizzatore.sql) (profilo in sola lettura) e [`supabase/04_ore_pregresse.sql`](supabase/04_ore_pregresse.sql) (ore già svolte).
+- Database e regole di sicurezza: [`supabase/01_accesso.sql`](supabase/01_accesso.sql) (accesso), [`supabase/02_tirocini_svolti.sql`](supabase/02_tirocini_svolti.sql) (tirocini svolti: lo studente vede solo i suoi, il coordinatore tutti), [`supabase/03_visualizzatore.sql`](supabase/03_visualizzatore.sql) (profilo in sola lettura), [`supabase/04_ore_pregresse.sql`](supabase/04_ore_pregresse.sql) (ore già svolte) e [`supabase/05_amministratore.sql`](supabase/05_amministratore.sql) (profilo che modifica come il coordinatore).
 - Configurazione passo passo: [`docs/configurazione-supabase.md`](docs/configurazione-supabase.md).
 - La demo con dati di esempio resta disponibile da "Esplora la demo".
 
