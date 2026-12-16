@@ -2,7 +2,8 @@
 # I nomi diventano "Cognome N." e le matricole vengono oscurate (es. 6342**).
 #
 #   I anno   : foglio "I anno" dell'elenco studenti (Nome | Cognome | Matricola | Mail universitaria)
-#   II anno  : foglio "II anno" dell'elenco studenti; ore già svolte dal registro (foglio "I anno", per matricola);
+#   II anno  : foglio "II anno" dell'elenco studenti; ore già svolte dal registro (foglio "I anno", per matricola).
+#              Ogni "x" nelle colonne con una data (settimane di recupero) aggiunge 42 h, fino a 570 h (monte del I anno);
 #              tirocini svolti dal file tirocini-svolti-II-anno.xlsx (per mail)
 #   III anno : registro ore (foglio "Terzo Anno": N. | STUDENTE | ORE TIROCINIO)
 #
@@ -14,6 +15,7 @@ from pathlib import Path
 from openpyxl import load_workbook
 
 CITTA = {"barletta": "H1", "andria": "H2", "bisceglie": "H3"}
+ORE_SETTIMANA_RECUPERO, MONTE_I_ANNO = 42, 570   # 570 - 528 = 42: il registro conta "1 settimana" di debito fino a 42 h
 
 
 def righe(path, foglio):
@@ -52,9 +54,19 @@ def main():
     a.add_argument("--uscita", default=str(Path(__file__).resolve().parent.parent / "dati.js"))
     p = a.parse_args()
 
-    reg_i = righe(p.registro, "I anno")[1:]
-    ore_ii = {matricola(r[2]): ore(r[3]) for r in reg_i if len(r) > 3 and r[1] and not r[0].upper().startswith("TOT")}
-    ore_ii_nome = {chiave(r[0], r[1]): ore(r[3]) for r in reg_i if len(r) > 3 and r[1]}
+    reg = righe(p.registro, "I anno")
+    recuperi = [i for i, x in enumerate(reg[0]) if i > 3 and x]   # colonne con la data di una settimana di recupero
+
+    def ore_con_recupero(r):
+        base = ore(r[3])
+        if base is None:
+            return None
+        x = sum(1 for i in recuperi if len(r) > i and r[i].lower() == "x")
+        return min(MONTE_I_ANNO, base + ORE_SETTIMANA_RECUPERO * x)
+
+    reg_i = [r for r in reg[1:] if len(r) > 3 and r[1] and not r[0].upper().startswith("TOT")]
+    ore_ii = {matricola(r[2]): ore_con_recupero(r) for r in reg_i}
+    ore_ii_nome = {chiave(r[0], r[1]): ore_con_recupero(r) for r in reg_i}
     storico = {}
     if p.storico:
         rs = righe(p.storico, "Tirocini svolti")
