@@ -416,8 +416,14 @@ const WARDS = Object.entries({
 // ore = ore già svolte prima del periodo in corso (dal registro ore); hist = tirocini già svolti (II anno: dal PDF dei reparti del I anno).
 // Media e domicilio non sono nei registri: si completano da "Studenti".
 const S = (window.STUDENTI_REALI || []).map((r,i) => ({id:"s"+(i+1), media:null, com:null, ore:0, ...r, hist:r.hist || [], fonte:"registro"}));
-// shortcut: monte ore del III anno = massimo presente nel registro; II anno non indicato nei file. Da confermare con il coordinatore.
-const ANNI = {1:{label:"I anno", monte:570}, 2:{label:"II anno", monte:null}, 3:{label:"III anno", monte:444}};
+// Monte ore dal piano di studi UniFG (Infermieristica): 570 h (19 CFU), 420 h (14 CFU), 900 h (30 CFU).
+// Il conteggio è cumulativo nel triennio: obiettivo 570 h al I anno, 570 + 420 = 990 h al II, 570 + 420 + 900 = 1890 h al III.
+const ANNI = {1:{label:"I anno", monte:570}, 2:{label:"II anno", monte:420}, 3:{label:"III anno", monte:900}};
+const obiettivo = anno => [1,2,3].filter(a => a <= anno).reduce((t,a) => t + ANNI[a].monte, 0);
+const obiettivoTxt = anno => anno === 1 ? `${obiettivo(1)} h` : `${obiettivo(anno)} h (${[1,2,3].filter(a=>a<=anno).map(a=>ANNI[a].monte).join(" + ")})`;
+// shortcut: il registro del III anno ha solo le ore del III anno. I e II anno (990 h) si contano come svolti
+// finché non si caricano le ore vere; per il II anno il registro comprende già il I anno.
+const ORE_ANNI_PRECEDENTI = {3:990};
 const fmtMedia = s => s.media==null ? "—" : s.media.toFixed(1).replace(".",",");
 
 // Requisiti di accesso al tirocinio (Consensus 2025). I e III anno partono "da verificare": li segna il coordinatore.
@@ -561,16 +567,16 @@ function summary(sid){
           mancanti:r.filter(a=>!a.out&&a.d<TODAY).length, assenze:student(sid)?.erasmus ? 0 : PAST.filter(d=>!rec(sid,d)).length};
 }
 // Monte ore dell'anno = ore già svolte prima del periodo (dal registro, caricate in Presenze › Riepilogo ore) + ore timbrate
-const totOre = s => Math.round(((s.ore||0) + summary(s.id).ore)*10)/10;
+const totOre = s => Math.round(((s.ore||0) + (ORE_ANNI_PRECEDENTI[s.anno]||0) + summary(s.id).ore)*10)/10;
 function oreAnno(s){
-  const monte = ANNI[s.anno].monte, ore = totOre(s);
+  const monte = obiettivo(s.anno), ore = totOre(s);
   if (s.erasmus) return {txt:`Erasmus ${s.erasmus}`, c:"good", k:"erasmus"};
   if (!ore) return {txt:"Da iniziare", c:"", k:"zero"};
   if (!monte) return {txt:`${ore} h`, c:"", k:"corso"};
   if (ore >= monte) return {txt:"Completato", c:"ok", k:"ok"};
   return {txt:`In corso · ${Math.round(ore/monte*100)}%`, c:"good", k:"corso"};
 }
-const oreTxt = s => `${totOre(s)}${ANNI[s.anno].monte ? ` / ${ANNI[s.anno].monte}` : ""} h`;
+const oreTxt = s => `${totOre(s)} / ${obiettivo(s.anno)} h`;
 function reasons(f){
   return [
     f.done ? `<span class="chip bad">Reparto già svolto</span>` : `<span class="chip good">Reparto nuovo</span>`,
@@ -1270,10 +1276,10 @@ C.calendario = () => {
   </div>`;
 };
 function monteOre(){
-  const Y = SY(), monte = ANNI[st.anno].monte;
+  const Y = SY(), monte = obiettivo(st.anno);
   const n = k => Y.filter(s=>oreAnno(s).k===k).length;
   return `<div class="card"><div class="card-h"><div><h2>Monte ore annuale · ${ANNI[st.anno].label}</h2>
-    <p class="muted small">${monte?`Obiettivo ${monte} h. `:"Monte ore del II anno da definire. "}Ore già svolte prima del periodo in corso (dal registro) più le ore timbrate. A fine anno: debito fino al 10% = ammesso all'esame, oltre = piano di recupero.</p></div></div>
+    <p class="muted small">Obiettivo ${obiettivoTxt(st.anno)}, cumulativo nel triennio. Ore già svolte prima del periodo in corso (dal registro) più le ore timbrate.${ORE_ANNI_PRECEDENTI[st.anno] ? ` Le ${ORE_ANNI_PRECEDENTI[st.anno]} h degli anni precedenti, che il registro non riporta, sono contate come svolte.` : ""} A fine anno: debito fino al 10% = ammesso all'esame, oltre = piano di recupero.</p></div></div>
     <div class="tiles">
       ${[[n("zero"),"Da iniziare","nessuna ora registrata"],[n("corso"),"In corso","ore in accumulo"],
          [n("ok"),"Completato",monte?`${monte} h o più`:"—"],[n("erasmus"),"In Erasmus","ore registrate all'estero"]]

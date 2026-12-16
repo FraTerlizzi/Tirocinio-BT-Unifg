@@ -61,7 +61,8 @@ Criteri di scelta delle sedi: opportunità di apprendimento, professionisti moti
 - Con un **debito orario fino al 10%** del monte ore annuale, per giustificati motivi, lo studente è ammesso all'esame se gli obiettivi sono raggiunti. Il debito si recupera entro la fine del 3° anno.
 - **Sciopero** del personale del comparto: il tirocinio è sospeso, le ore non si recuperano e valgono come studio individuale.
 - Il tirocinio supplementare va pianificato e registrato (per l'assicurazione) e non vale come anticipo dell'anno successivo.
-- Dal file delle ore: il monte ore del **1° anno** è **570 h** (34% l'ha completato; 34% è entro una settimana, cioè 528–570 h; 24,7% ha 2 o più settimane di debito). Il **3° anno** arriva a **444 h**. **Una settimana = 42 ore** (570 − 528). Alcuni studenti sono in **Erasmus**: le ore vanno gestite a parte.
+- Dal file delle ore: il monte ore del **1° anno** è **570 h** (34% l'ha completato; 34% è entro una settimana, cioè 528–570 h; 24,7% ha 2 o più settimane di debito). Nel registro il **3° anno** arriva a **444 h**. **Una settimana = 42 ore** (570 − 528).
+- Monte ore del piano di studi UniFG: **1° anno 570 h** (19 CFU), **2° anno 420 h** (14 CFU), **3° anno 900 h** (30 CFU), in tutto 1890 h. Il portale conta le ore in modo cumulativo: obiettivo 570 h al 1° anno, 990 h al 2°, 1890 h al 3° ([pagina del corso](https://www.unifg.it/it/studiare/corsi-di-laurea/lauree-triennali-e-ciclo-unico/infermieristica-abilitante-alla-professione-sanitaria-di-infermiere-0)). Alcuni studenti sono in **Erasmus**: le ore vanno gestite a parte.
 
 ## 7. Valutazione
 
