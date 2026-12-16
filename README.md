@@ -34,14 +34,14 @@ Studenti e coordinatore entrano con la **mail @unifg.it** e un **codice** ricevu
 Tutti e tre gli anni sono studenti reali. Nella demo i nomi sono ridotti a *Cognome N.* e le matricole oscurate (es. `6342**`).
 - **I anno** (a.a. 2026/27): dall'elenco degli iscritti; parte da zero ore e senza tirocini svolti.
 - **II anno**: dall'elenco degli iscritti. Ore già svolte dal registro ore; tirocini svolti = i 2 reparti del I anno (2 mesi ciascuno), compresi servizi come laboratorio, trasfusionale, poliambulatorio ed Erasmus.
-- **III anno**: dal registro ore (solo il cognome) con le ore già svolte. I tirocini svolti sono da caricare.
+- **III anno**: 98 studenti dal PDF dei reparti del III anno (6 tirocini ciascuno, tra I, II e III anno), con le ore del III anno dal registro. I e II anno contano a monte pieno (990 h). Manca l'elenco con le mail, quindi per ora sono solo nella demo.
 - Media e domicilio non sono nei registri e si completano dalla sezione Studenti. Le presenze del periodo partono dal 24/11/2026.
 - Posti, tutor e messaggi sono di esempio.
 
 I file originali restano fuori dal repository, nella cartella `dati-privati` accanto al progetto. Per rigenerare `dati.js` (serve Python con `openpyxl`):
 
 ```powershell
-python tools\importa-dati.py --elenco "..\dati-privati\elenco-studenti-2026-2027.xlsx" --registro "..\dati-privati\ore_tirocinio_studenti.xlsx" --storico "..\dati-privati\tirocini-svolti-II-anno.xlsx"
+python tools\importa-dati.py --elenco "..\dati-privati\elenco-studenti-2026-2027.xlsx" --registro "..\dati-privati\ore_tirocinio_studenti.xlsx" --storico "..\dati-privati\tirocini-svolti-II-anno.xlsx" --terzo "..\dati-privati\tirocini-svolti-III-anno.xlsx"
 ```
 
 ## Provarlo in locale

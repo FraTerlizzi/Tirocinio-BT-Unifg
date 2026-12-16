@@ -399,7 +399,9 @@ const LIV = {"Medicina Interna":1,"Chirurgia Generale":1,"Ortopedia e Traumatolo
   "Anestesia e Rianimazione":3,"Pronto Soccorso e Medicina d'Urgenza":3,"Neurochirurgia":3};
 const LIV_TXT = {1:"Livello 1 · base",2:"Livello 2 · intermedio",3:"Livello 3 · area critica"};
 // Servizi e altre esperienze svolte fuori dai reparti di degenza: restano nello storico, ma non si assegnano e non hanno livello.
-const SERVIZI = ["Laboratorio Analisi","Centro Trasfusionale","Poliambulatorio","Ambulatorio di Urologia","Maternità","Lungodegenza (Canosa)","RSA (Bisceglie)","Erasmus"];
+const SERVIZI = ["Laboratorio Analisi","Centro Trasfusionale","Centro Prelievi","Poliambulatorio","Ambulatorio di Urologia","Maternità","Sala Operatoria","Dialisi",
+  "Emodinamica","Endoscopia","Terapia del Dolore","Dermatologia","Oncoematologia","Riabilitazione","Riabilitazione Cardiologica","Hospice",
+  "Lungodegenza (Canosa)","RSA (Bisceglie)","Erasmus"];
 // Reparti di degenza di ciascun ospedale (fonte: schede ospedale qsalute.it). Posti e tutor sono di esempio.
 const BIG = ["Medicina Interna","Chirurgia Generale","Pronto Soccorso e Medicina d'Urgenza","Ortopedia e Traumatologia"];
 const SUR = ["Santoro","Vitale","Fontana","Caruso","Moretti","Lombardi","Barbieri","Rinaldi","Testa","Gissi","Losito","Dellisanti","Capacchione","Musci","Lattanzio","Cognetti","Ruggiero","Paolillo","Sardella","Cuocci","Fiore","Lamonaca","Pastore"];
@@ -413,7 +415,8 @@ const WARDS = Object.entries({
 }).flatMap(([h,list]) => list.map(a => ({h, a, posti: BIG.includes(a) ? 6 : 4}))) // posti = Guide × 2 (rapporto max 1:2); valori di esempio
   .map((w,i) => ({id:"w"+(i+1), ...w, tutor:`Inf. ${"ABCDFGLMNPRS"[i%12]}. ${SUR[i%SUR.length]}`}));
 // Studenti reali da dati.js (I, II e III anno): nomi ridotti a Cognome N. e matricole oscurate.
-// ore = ore già svolte prima del periodo in corso (dal registro ore); hist = tirocini già svolti (II anno: dal PDF dei reparti del I anno).
+// ore = ore già svolte prima del periodo in corso (dal registro ore); hist = tirocini già svolti, dai PDF dei reparti
+// (II anno: reparti del I anno; III anno: 6 reparti tra I, II e III anno).
 // Media e domicilio non sono nei registri: si completano da "Studenti".
 const S = (window.STUDENTI_REALI || []).map((r,i) => ({id:"s"+(i+1), media:null, com:null, ore:0, ...r, hist:r.hist || [], fonte:"registro"}));
 // Monte ore dal piano di studi UniFG (Infermieristica): 570 h (19 CFU), 420 h (14 CFU), 900 h (30 CFU).
@@ -421,8 +424,8 @@ const S = (window.STUDENTI_REALI || []).map((r,i) => ({id:"s"+(i+1), media:null,
 const ANNI = {1:{label:"I anno", monte:570}, 2:{label:"II anno", monte:420}, 3:{label:"III anno", monte:900}};
 const obiettivo = anno => [1,2,3].filter(a => a <= anno).reduce((t,a) => t + ANNI[a].monte, 0);
 const obiettivoTxt = anno => anno === 1 ? `${obiettivo(1)} h` : `${obiettivo(anno)} h (${[1,2,3].filter(a=>a<=anno).map(a=>ANNI[a].monte).join(" + ")})`;
-// shortcut: il registro del III anno ha solo le ore del III anno. I e II anno (990 h) si contano come svolti
-// finché non si caricano le ore vere; per il II anno il registro comprende già il I anno.
+// Il registro del III anno ha solo le ore del III anno: I e II anno si contano a monte pieno (570 + 420 = 990 h),
+// come deciso dal coordinamento. Per il II anno il registro comprende già il I anno.
 const ORE_ANNI_PRECEDENTI = {3:990};
 const fmtMedia = s => s.media==null ? "—" : s.media.toFixed(1).replace(".",",");
 

@@ -5,11 +5,14 @@
 #   II anno  : foglio "II anno" dell'elenco studenti; ore già svolte dal registro (foglio "I anno", per matricola).
 #              Ogni "x" nelle colonne con una data (settimane di recupero) aggiunge 42 h, fino a 570 h (monte del I anno);
 #              tirocini svolti dal file tirocini-svolti-II-anno.xlsx (per mail)
-#   III anno : registro ore (foglio "Terzo Anno": N. | STUDENTE | ORE TIROCINIO)
+#   III anno : file tirocini-svolti-III-anno.xlsx (--terzo), dal PDF dei reparti del III anno: Cognome, Nome,
+#              Ore III anno (registro), Reparto 1…6 / Ospedale 1…6, Note. Chi ha "Congelamento studi" nelle note è escluso.
+#              Senza --terzo: registro ore (foglio "Terzo Anno": N. | STUDENTE | ORE TIROCINIO), solo cognome e ore.
 #
 # Serve Python con openpyxl (pip install openpyxl). Uso, dalla cartella del progetto:
 #   python tools/importa-dati.py --elenco "..\dati-privati\elenco-studenti-2026-2027.xlsx" ^
-#          --registro "C:\percorso\ore_tirocinio_studenti.xlsx" --storico "..\dati-privati\tirocini-svolti-II-anno.xlsx"
+#          --registro "C:\percorso\ore_tirocinio_studenti.xlsx" --storico "..\dati-privati\tirocini-svolti-II-anno.xlsx" ^
+#          --terzo "..\dati-privati\tirocini-svolti-III-anno.xlsx"
 import argparse, json, re
 from pathlib import Path
 from openpyxl import load_workbook
@@ -51,6 +54,7 @@ def main():
     a.add_argument("--elenco", required=True)
     a.add_argument("--registro", required=True)
     a.add_argument("--storico")
+    a.add_argument("--terzo")
     a.add_argument("--uscita", default=str(Path(__file__).resolve().parent.parent / "dati.js"))
     p = a.parse_args()
 
@@ -99,14 +103,30 @@ def main():
                 if r[3].lower() in storico:
                     s["hist"] = storico[r[3].lower()]
             out.append(s)
-    for r in righe(p.registro, "Terzo Anno")[1:]:
-        if len(r) < 2 or not r[1]:
-            continue
-        s = {"n": re.sub(r"\s+", " ", r[1]), "m": "", "anno": 3}   # il registro del III anno ha solo il cognome
-        o = ore(r[2] if len(r) > 2 else "")
-        if o:
-            s["ore"] = o
-        out.append(s)
+    if p.terzo:
+        rs = righe(p.terzo, "Tirocini svolti")
+        h = [x.lower() for x in rs[0]]
+        c = lambda r, nome: r[h.index(nome)] if nome in h and len(r) > h.index(nome) else ""
+        for r in rs[1:]:
+            if not c(r, "cognome") or "congelamento" in c(r, "note").lower():
+                continue
+            s = {"n": breve(c(r, "cognome"), c(r, "nome")) if c(r, "nome") else breve(c(r, "cognome"), "").rstrip(" ."), "m": "", "anno": 3}
+            o = ore(c(r, "ore iii anno (registro)"))
+            if o:
+                s["ore"] = o
+            hist = [[c(r, f"reparto {k}"), CITTA.get(c(r, f"ospedale {k}").lower())] for k in range(1, 16) if c(r, f"reparto {k}")]
+            if hist:
+                s["hist"] = hist
+            out.append(s)
+    else:
+        for r in righe(p.registro, "Terzo Anno")[1:]:
+            if len(r) < 2 or not r[1]:
+                continue
+            s = {"n": re.sub(r"\s+", " ", r[1]), "m": "", "anno": 3}   # il registro del III anno ha solo il cognome
+            o = ore(r[2] if len(r) > 2 else "")
+            if o:
+                s["ore"] = o
+            out.append(s)
 
     js = ("// Studenti reali (I, II e III anno). Nomi ridotti a cognome e iniziale, matricole oscurate.\n"
           "// ore = ore già svolte prima del periodo in corso (registro ore); hist = tirocini svolti [reparto, ospedale].\n"
