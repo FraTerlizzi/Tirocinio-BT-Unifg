@@ -1184,6 +1184,15 @@ C.studenti = () => {
     ${st.editing ? studForm() : studDetail(st.sel, true)}
   </div>`;
 };
+// Riassunto dei reparti da fare: i 2 più adatti tra quelli mai fatti del gruppo di questo periodo, poi quanti ne mancano in tutto
+function prossimiReparti(s, missA){
+  if (!missA.length) return `<span class="muted">Nessuno: ha già fatto tutti i reparti.</span>`;
+  const top = [...new Set(WARDS.map(w=>({w, f:fit(s,w,st.W)})).filter(o=>o.f.adatto && missA.includes(o.w.a))
+    .sort((a,b)=>b.f.score-a.f.score).map(o=>o.w.a))].slice(0,2);
+  const altri = missA.length - top.length, n = x => `${x} ${x===1 ? "reparto mancante" : "reparti mancanti"}`;
+  if (!top.length) return `${n(missA.length)}, nessuno nel gruppo ${gruppo(s.anno)} di questo periodo.`;
+  return `${top.map(a=>chip(a)).join(top.length===2 && !altri ? " e " : ", ")}${altri ? ` e altri ${n(altri)}` : ""}.`;
+}
 function studDetail(sid, coord){
   const s = student(sid), r = mine(sid) || {rank:"—"}, w = inCorso(sid), sm = summary(sid), o = oreAnno(s), lab = ANNI[s.anno].label;
   const p = prima(s), missA = AREAS.filter(a=>!p.some(h=>h[0]===a)), missH = Object.keys(H).filter(h=>!p.some(x=>x[1]===h));
@@ -1211,7 +1220,7 @@ function studDetail(sid, coord){
     <div class="dsec"><h3>Percorso</h3>
       <dl class="kv"><dt>Esperienze nel triennio</dt><dd class="num">${esperienze(s)}</dd><dt>Livelli svolti</dt><dd class="num">${livelli(s)}</dd></dl>
       ${p.length ? `<ol class="timeline" style="margin-top:6px">${p.map(([a,h],i)=>`<li><span>${chip(a)}<br><small class="muted">tirocinio ${i+1} · ${H[h]?.n || "ospedale non indicato"}</small></span></li>`).join("")}</ol>` : `<p class="small muted">${s.anno===1 ? "I anno: si parte da zero, nessun tirocinio precedente." : "Nessun tirocinio precedente registrato."}</p>`}
-      <p class="label">Reparti ancora da fare</p><div class="chips">${missA.map(a=>chip(a)).join("")||'<span class="muted">Nessuno</span>'}</div>
+      <p class="label">Prossimi reparti possibili</p><p class="small">${prossimiReparti(s, missA)}</p>
       <p class="label">Ospedali mai frequentati</p><div class="chips">${missH.map(h=>`<span class="chip">${H[h].n}</span>`).join("")||'<span class="muted">Nessuno</span>'}</div>
     </div>
     <div class="dsec"><h3>Ore</h3>
