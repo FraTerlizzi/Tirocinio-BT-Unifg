@@ -458,8 +458,9 @@ const GRUPPO_TXT = {A:"Gruppo A · I anno e I semestre del II", B:"Gruppo B · I
 // Residenze, criticità e studenti mancanti dall'elenco del coordinatore (dati-coordinatore.js), per anno e nome come in dati.js.
 const DC = window.DATI_COORDINATORE || {};
 const daDC = (tab, r) => tab?.[r.anno]?.[`${r.n}|${r.m}`] ?? tab?.[r.anno]?.[r.n];
-const S = [...(window.STUDENTI_REALI || []), ...(DC.aggiunti || []).map(r => ({m:"", ...r}))].map((r,i) => ({id:"s"+(i+1), media:null, com:null, ore:0, ...r,
-  com: r.com ?? daDC(DC.residenze, r) ?? null, crit: r.crit ?? daDC(DC.criticita, r) ?? null, ...(daDC(DC.erasmus, r) ? {erasmus: daDC(DC.erasmus, r)} : {}), n: daDC(DC.nomi, r) ?? r.n, hist:r.hist || [], fonte:"registro"}));
+const S = [...(window.STUDENTI_REALI || []), ...(DC.aggiunti || []).map(r => ({m:"", fonte:"coordinatore", ...r,
+    crit:[r.nota, "Da aggiungere: mancano nome, matricola e tirocini svolti"].filter(Boolean).join(". ")}))].map((r,i) => ({id:"s"+(i+1), media:null, com:null, ore:0, ...r,
+  com: r.com ?? daDC(DC.residenze, r) ?? null, crit: r.crit ?? daDC(DC.criticita, r) ?? null, ...(daDC(DC.erasmus, r) ? {erasmus: daDC(DC.erasmus, r)} : {}), n: daDC(DC.nomi, r) ?? r.n, ...(daDC(DC.nomi, r) ? {n0:r.n} : {}), hist:r.hist || [], fonte:r.fonte ?? "registro"}));
 // Monte ore dal piano di studi UniFG (Infermieristica): 570 h (19 CFU), 420 h (14 CFU), 900 h (30 CFU).
 // Il conteggio è cumulativo nel triennio: obiettivo 570 h al I anno, 570 + 420 = 990 h al II, 570 + 420 + 900 = 1890 h al III.
 const ANNI = {1:{label:"I anno", monte:570}, 2:{label:"II anno", monte:420}, 3:{label:"III anno", monte:900}};
@@ -606,7 +607,8 @@ const wardName = w => w ? `${w.a} · ${H[w.h]?.n || "ospedale non indicato"}` : 
 // I dati del registro hanno "Cognome N."; gli iscritti dal database hanno cognome e nome separati.
 function nomeVisto(s){
   if (!s) return "";
-  if (s.cognome) return `${s.nome ? s.nome.trim().charAt(0).toUpperCase() + ". " : ""}${s.cognome.trim()}`;
+  const cap = t => t === t.toUpperCase() ? t.toLowerCase().replace(/(^|[\s'\-])(\p{L})/gu, (x,a,b) => a + b.toUpperCase()) : t;   // ROSSI → Rossi
+  if (s.cognome) return `${s.nome ? s.nome.trim().charAt(0).toUpperCase() + ". " : ""}${cap(s.cognome.trim().replace(/\s+/g, " "))}`;
   const n = String(s.n || "").trim(), x = n.match(/^(.+?)\s+(\p{L})\.$/u);
   return x ? `${x[2].toUpperCase()}. ${x[1]}` : n;
 }
@@ -1745,13 +1747,28 @@ const idDaIscritto = r => "u-" + r.email;
 // Coordinatore e amministratore salvano nel database; il visualizzatore e la demo restano in memoria
 const puoModificare = () => ["coordinatore","amministratore"].includes(st.real?.ruolo);
 // Gli iscritti dal database prendono il posto dei dati di esempio dello stesso anno
+// Ognuno eredita residenza, criticità ed Erasmus dell'elenco del coordinatore: stesso anno, cognome e iniziale del nome,
+// e matricola oscurata se c'è. Gli studenti aggiunti dal coordinatore (fonte "coordinatore") restano in elenco
+// finché nel database non arriva uno studente dello stesso anno con quel cognome.
+const SOSTITUITI = [];
+const normNome = t => String(t || "").toLowerCase().normalize("NFD").replace(/[^a-z]/g, "");
+const mascheraM = m => { m = String(m || "").trim(); return !m ? "" : m.length >= 6 ? m.slice(0,4) + "**" : m.slice(0,2) + "**"; };
+function corrisponde(t, r){
+  if (t.anno !== r.anno) return false;
+  if (t.fonte === "coordinatore") return normNome(t.n) === normNome(r.cognome);
+  const chiave = normNome(`${r.cognome} ${String(r.nome || "").trim().charAt(0)}`);
+  return [t.n, t.n0].some(n => n && normNome(n) === chiave) && (!t.m || t.m === mascheraM(r.matricola));
+}
 function unisciIscritti(rows){
   const anniDb = new Set(rows.map(r=>r.anno));
-  for (let i=S.length-1; i>=0; i--) if (S[i].fonte==="registro" && anniDb.has(S[i].anno)) S.splice(i,1);
+  for (let i=S.length-1; i>=0; i--) if (S[i].fonte==="registro" && anniDb.has(S[i].anno)) SOSTITUITI.push(...S.splice(i,1));
   rows.forEach(r => {
     const dati = {n:`${r.cognome} ${r.nome}`, cognome:r.cognome, nome:r.nome, m:r.matricola||"", anno:r.anno, email:r.email, ore:+r.ore_pregresse||0}, s = student(idDaIscritto(r));
-    if (s) Object.assign(s, dati);
-    else S.push({id:idDaIscritto(r), ...dati, media:null, com:null, hist:[], req:{}, pref:[], note:"", fonte:"db"});
+    if (s) return Object.assign(s, dati);
+    const k = SOSTITUITI.findIndex(t => corrisponde(t, r)), a = k < 0 ? S.findIndex(t => t.fonte==="coordinatore" && corrisponde(t, r)) : -1;
+    const prec = k >= 0 ? SOSTITUITI.splice(k,1)[0] : a >= 0 ? S.splice(a,1)[0] : null;
+    S.push({id:idDaIscritto(r), ...dati, media:null, com:prec?.com ?? null, crit:(prec?.fonte==="coordinatore" ? prec.nota : prec?.crit) ?? null,
+      ...(prec?.erasmus ? {erasmus:prec.erasmus} : {}), hist:[], req:{}, pref:[], note:"", fonte:"db"});
   });
 }
 async function caricaIscritti(){

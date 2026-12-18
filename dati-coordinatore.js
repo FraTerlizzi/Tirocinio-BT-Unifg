@@ -61,16 +61,12 @@ window.DATI_COORDINATORE = {
   },
   // In Erasmus: non vengono assegnati e non hanno presenze nel periodo. Valore = sede (qui non indicata)
   erasmus: {2: {"Mezzina N.":"sede non indicata"}},
-  // Studenti nell'elenco del coordinatore che mancano nei file: senza nome, matricola e tirocini svolti, da completare
+  // Studenti nell'elenco del coordinatore che mancano nei file: senza nome, matricola e tirocini svolti, da completare.
+  // Hanno il pallino finché non arrivano dal database; nota = criticità che resta anche dopo (es. fuori corso).
   aggiunti: [
-    {n:"Caputo", anno:2, com:"Barletta", crit:"Da aggiungere: mancano nome, matricola e tirocini svolti"},
-    {n:"Cardone", anno:2, com:"Barletta", crit:"Da aggiungere: mancano nome, matricola e tirocini svolti"},
-    {n:"Drago", anno:2, com:"Barletta", crit:"Da aggiungere: mancano nome, matricola e tirocini svolti"},
-    {n:"Luzzi", anno:2, com:"Andria", crit:"Da aggiungere: mancano nome, matricola e tirocini svolti"},
-    {n:"Mosti", anno:2, com:"Barletta", crit:"Da aggiungere: mancano nome, matricola e tirocini svolti"},
-    {n:"Marrone", anno:2, com:"Barletta", crit:"Da aggiungere: mancano nome, matricola e tirocini svolti"},
-    {n:"Spinazzola", anno:2, com:"Barletta", crit:"Da aggiungere: mancano nome, matricola e tirocini svolti"},
-    {n:"Borraccino", anno:2, com:"Barletta", crit:"Da aggiungere: secondo Borraccino del II anno; mancano nome, matricola e tirocini svolti"},
-    {n:"Caputelli", anno:2, com:"Barletta", crit:"Fuori corso. Da aggiungere: mancano nome, matricola e tirocini svolti"}
+    {n:"Caputo", anno:2, com:"Barletta"}, {n:"Cardone", anno:2, com:"Barletta"}, {n:"Drago", anno:2, com:"Barletta"},
+    {n:"Luzzi", anno:2, com:"Andria"}, {n:"Mosti", anno:2, com:"Barletta"}, {n:"Marrone", anno:2, com:"Barletta"},
+    {n:"Spinazzola", anno:2, com:"Barletta"}, {n:"Borraccino", anno:2, com:"Barletta"},
+    {n:"Caputelli", anno:2, com:"Barletta", nota:"Fuori corso"}
   ]
 };
