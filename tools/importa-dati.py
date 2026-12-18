@@ -7,6 +7,7 @@
 #              tirocini svolti dal file tirocini-svolti-II-anno.xlsx (per mail)
 #   III anno : file tirocini-svolti-III-anno.xlsx (--terzo), dal PDF dei reparti del III anno: Cognome, Nome,
 #              Ore III anno (registro), Reparto 1…6 / Ospedale 1…6, Note. Chi ha "Congelamento studi" nelle note è escluso.
+#              La matricola, che il PDF non riporta, viene dal foglio "III anno" dell'elenco studenti (Nome | Cognome | Matricola), se presente.
 #              Senza --terzo: registro ore (foglio "Terzo Anno": N. | STUDENTE | ORE TIROCINIO), solo cognome e ore.
 #
 # Serve Python con openpyxl (pip install openpyxl). Uso, dalla cartella del progetto:
@@ -104,13 +105,18 @@ def main():
                     s["hist"] = storico[r[3].lower()]
             out.append(s)
     if p.terzo:
+        # Il file del III anno non ha la matricola: si prende dal foglio "III anno" dell'elenco, se c'è (per cognome e nome)
+        mat_iii = {}
+        if "III anno" in load_workbook(p.elenco, read_only=True).sheetnames:
+            mat_iii = {chiave(r[1], r[0]): maschera(r[2]) for r in righe(p.elenco, "III anno")[1:] if len(r) > 2 and r[0] and r[1]}
         rs = righe(p.terzo, "Tirocini svolti")
         h = [x.lower() for x in rs[0]]
         c = lambda r, nome: r[h.index(nome)] if nome in h and len(r) > h.index(nome) else ""
         for r in rs[1:]:
             if not c(r, "cognome") or "congelamento" in c(r, "note").lower():
                 continue
-            s = {"n": breve(c(r, "cognome"), c(r, "nome")) if c(r, "nome") else breve(c(r, "cognome"), "").rstrip(" ."), "m": "", "anno": 3}
+            s = {"n": breve(c(r, "cognome"), c(r, "nome")) if c(r, "nome") else breve(c(r, "cognome"), "").rstrip(" ."),
+                 "m": mat_iii.get(chiave(c(r, "cognome"), c(r, "nome")), ""), "anno": 3}
             o = ore(c(r, "ore iii anno (registro)"))
             if o:
                 s["ore"] = o
@@ -134,6 +140,9 @@ def main():
           "window.STUDENTI_REALI = " + json.dumps(out, ensure_ascii=False, separators=(",", ":")) + ";\n")
     Path(p.uscita).write_text(js, encoding="utf-8")
     per = {k: sum(1 for s in out if s["anno"] == k) for k in (1, 2, 3)}
+    senza = [s["n"] for s in out if not s["m"]]
+    if senza:
+        print(f"Attenzione: {len(senza)} studenti senza matricola: " + ", ".join(senza))
     print(f"Scritti {len(out)} studenti in {p.uscita}: I anno {per[1]}, II anno {per[2]}, III anno {per[3]}; "
           f"con ore {sum(1 for s in out if s.get('ore'))}, con storico {sum(1 for s in out if s.get('hist'))}")
 

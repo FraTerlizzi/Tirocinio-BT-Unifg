@@ -497,10 +497,16 @@ const km = (s,h) => { if (!COM[s.com]) return null; const [x,y] = COM[s.com]; re
 // del periodo in corso guarda solo i tirocini precedenti, altrimenti l'assegnazione cambierebbe dopo la pubblicazione.
 const ORA = DAYS[0], MAX_STORICO = 15;
 const prima = s => s.hist.filter(h => h[2] !== ORA);
+// Reparto del periodo in corso: solo quello pubblicato, che entra nello storico con periodo = ORA.
+// La proposta dell'algoritmo (mine) non è un reparto reale: si vede solo in Assegnazione finché il coordinatore non pubblica.
+function inCorso(sid){
+  const h = student(sid)?.hist.find(h => h[2] === ORA);
+  return h ? WARDS.find(w => w.a === h[0] && w.h === h[1]) || {id:null, a:h[0], h:h[1], tutor:"—"} : null;
+}
 const livelli = s => prima(s).map(([a])=>LIV[a] ?? "S").join(" · ") || "—";   // S = servizio
 // Consensus 2025: 5–6 esperienze nel triennio, in contesti diversi (conta anche il reparto del periodo in corso)
 function esperienze(s){
-  const r = mine(s.id), aree = [...prima(s).map(h=>h[0]), ...(r?.w ? [r.w.a] : [])];
+  const aree = s.hist.map(h=>h[0]);   // tirocini precedenti + reparto pubblicato per il periodo in corso
   const doppi = aree.length - new Set(aree).size;
   return `${aree.length} di 5–6${doppi ? ` · ${doppi} reparto ripetuto` : aree.length ? " · tutte in reparti diversi" : ""}`;
 }
@@ -571,7 +577,17 @@ const esc = t => String(t ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 const chip = (a,extra="") => LIV[a] ? `<span class="chip l${LIV[a]}" title="${LIV_TXT[LIV[a]]}">${esc(a)}${extra}</span>`
   : `<span class="chip srv" title="Servizio o struttura senza livello di complessità">${esc(a)}${extra}</span>`;
 const livChip = a => LIV[a] ? `<span class="chip l${LIV[a]}">${LIV_TXT[LIV[a]]}</span>` : `<span class="chip srv">Servizio</span>`;
-const wardName = w => w ? `${w.a} · ${H[w.h].n}` : "—";
+const wardName = w => w ? `${w.a} · ${H[w.h]?.n || "ospedale non indicato"}` : "—";
+// Nome dello studente in tutte le liste: iniziale del nome puntata + cognome per intero ("N. Cognome").
+// I dati del registro hanno "Cognome N."; gli iscritti dal database hanno cognome e nome separati.
+function nomeVisto(s){
+  if (!s) return "";
+  if (s.cognome) return `${s.nome ? s.nome.trim().charAt(0).toUpperCase() + ". " : ""}${s.cognome.trim()}`;
+  const n = String(s.n || "").trim(), x = n.match(/^(.+?)\s+(\p{L})\.$/u);
+  return x ? `${x[2].toUpperCase()}. ${x[1]}` : n;
+}
+// Cella "chi": nome sopra, matricola sotto (piccola, in grigio). extra = testo già pronto da aggiungere alla riga piccola.
+const chi = (s, extra="") => `<span class="who"><b>${esc(nomeVisto(s))}</b><small class="num">${esc(s?.m || s?.matricola || "matricola —")}${extra ? ` · ${extra}` : ""}</small></span>`;
 const recs = sid => A.filter(a=>a.sid===sid);
 const rec = (sid,d) => A.find(a=>a.sid===sid&&a.d===d);
 const hours = a => a && a.out ? (tm(a.out)-tm(a.in))/60 : 0;
@@ -677,8 +693,8 @@ C.panoramica = () => {
         || `<li><span class="t"><span class="dot ok"></span><span>Tutto in ordine: non c'è niente da sistemare.</span></span></li>`}</ul></div>
     <div class="card"><div class="card-h"><h2>Non ancora in reparto oggi <span class="muted num small">(${nonArrivati.length})</span></h2></div>
       <div class="tbl-wrap"><table><tbody>
-      ${nonArrivati.slice(0,10).map(s=>{const r=ok.find(x=>x.s===s);
-        return `<tr><td><b style="font-weight:600">${esc(s.n)}</b></td><td class="small muted">${r?esc(r.w.a):"senza reparto"}</td></tr>`}).join("") || `<tr><td class="muted">Tutti presenti.</td></tr>`}
+      ${nonArrivati.slice(0,10).map(s=>{const w=inCorso(s.id);
+        return `<tr><td>${chi(s)}</td><td class="small muted">${w?esc(w.a):"senza reparto"}</td></tr>`}).join("") || `<tr><td class="muted">Tutti presenti.</td></tr>`}
       </tbody></table></div>
       ${nonArrivati.length>10?`<p class="small muted" style="margin-top:10px">… e altri ${nonArrivati.length-10}. <button class="linkbtn" data-go="presenze">Vedi il registro completo</button></p>`:""}</div>
   </div>
@@ -792,9 +808,9 @@ function stepReview(){
         const editing = !r.blocked && (!auto || st.editRow===r.s.id);
         return `<li class="row">
           <span class="rk num" title="Ordine di scelta: prima chi ha più reparti da fare, poi media e sorteggio">${r.rank?r.rank+"°":"—"}</span>
-          <div class="who"><b>${esc(r.s.n)}</b><small class="num">media ${fmtMedia(r.s)} · ${esc(r.s.com||"domicilio —")}</small></div>
+          <div>${chi(r.s, `media ${fmtMedia(r.s)} · ${esc(r.s.com||"domicilio —")}`)}</div>
           <div class="to">${editing
-            ? `<select data-ov="${r.s.id}" aria-label="Reparto per ${esc(r.s.n)}">${options(r)}</select>`
+            ? `<select data-ov="${r.s.id}" aria-label="Reparto per ${esc(nomeVisto(r.s))}">${options(r)}</select>`
             : r.w ? `<b>${esc(r.w.a)}</b><small>${esc(H[r.w.h].n)}${LIV[r.w.a] ? ` · livello ${LIV[r.w.a]}` : ""}</small>` : `<b class="muted">Nessun reparto</b>`}</div>
           <div class="note">${iss.length ? iss.map(t=>`<span class="flag">${t}</span>`).join("") : r.w ? `<span class="muted">${fine(r)}</span>` : ""}
             ${auto && !r.manual && r.w && !r.best ? `<small>Il reparto ideale era già stato preso da chi è più in alto.</small>` : ""}
@@ -897,16 +913,16 @@ C.account = () => {
     ${imp ? `<div class="dsec"><h3>Anteprima</h3>
       <div class="chips"><span class="chip ok">${imp.ok.length} studenti pronti</span>${[1,2,3].map(a=>perAnno(a)?`<span class="chip">${ANNI[a].label}: ${perAnno(a)}</span>`:"").join("")}${imp.err.length?`<span class="chip bad">${imp.err.length} righe da correggere</span>`:""}</div>
       ${imp.err.length ? `<p class="small err">Queste righe non verranno caricate: correggile nel file e ricaricalo.</p><ul class="glist small">${imp.err.slice(0,10).map(e=>`<li>${esc(e)}</li>`).join("")}${imp.err.length>10?`<li class="muted">… e altre ${imp.err.length-10}</li>`:""}</ul>` : ""}
-      ${imp.ok.length ? `<div class="tbl-wrap"><table><thead><tr><th>Cognome e nome</th><th>Matricola</th><th>Mail universitaria</th><th>Anno</th></tr></thead><tbody>
-        ${imp.ok.slice(0,8).map(r=>`<tr><td>${esc(r.cognome)} ${esc(r.nome)}</td><td class="num">${esc(r.matricola)}</td><td class="small">${esc(r.email)}</td><td>${ANNI[r.anno].label}</td></tr>`).join("")}</tbody></table></div>
+      ${imp.ok.length ? `<div class="tbl-wrap"><table><thead><tr><th>Studente</th><th>Mail universitaria</th><th>Anno</th></tr></thead><tbody>
+        ${imp.ok.slice(0,8).map(r=>`<tr><td>${chi(r)}</td><td class="small">${esc(r.email)}</td><td>${ANNI[r.anno].label}</td></tr>`).join("")}</tbody></table></div>
         ${imp.ok.length>8?`<p class="small muted">… e altri ${imp.ok.length-8}.</p>`:""}` : ""}
       <div class="btn-row"><button class="btn" data-action="imp-carica" ${puo && imp.ok.length ? "" : "disabled"}>Crea ${imp.ok.length} account</button><button class="btn ghost" data-action="imp-annulla">Annulla</button></div>
     </div>` : ""}
   </div>
   ${st.real ? `<div class="card"><div class="card-h"><h2>Account creati</h2><span class="muted small">${db.length} in totale</span></div>
     ${db.length ? `<div class="tiles">${[1,2,3].map(a=>{const L=db.filter(r=>r.anno===a); return `<div class="tile"><span class="label">${ANNI[a].label}</span><span class="v num">${L.length}</span><span class="s">${L.filter(r=>r.user_id).length} hanno già fatto il primo accesso</span></div>`;}).join("")}</div>
-      <details class="more" style="margin-top:12px"><summary>Vedi l'elenco completo</summary><div class="tbl-wrap" style="margin-top:10px"><table><thead><tr><th>Cognome e nome</th><th>Matricola</th><th>Mail</th><th>Anno</th><th>Stato</th></tr></thead><tbody>
-        ${db.slice().sort((x,y)=>x.anno-y.anno || x.cognome.localeCompare(y.cognome)).map(r=>`<tr><td>${esc(r.cognome)} ${esc(r.nome)}</td><td class="num">${esc(r.matricola||"")}</td><td class="small">${esc(r.email)}</td><td>${ANNI[r.anno]?.label||"—"}</td><td>${r.user_id?'<span class="chip ok">Attivo</span>':'<span class="chip">In attesa del primo accesso</span>'}</td></tr>`).join("")}
+      <details class="more" style="margin-top:12px"><summary>Vedi l'elenco completo</summary><div class="tbl-wrap" style="margin-top:10px"><table><thead><tr><th>Studente</th><th>Mail</th><th>Anno</th><th>Stato</th></tr></thead><tbody>
+        ${db.slice().sort((x,y)=>x.anno-y.anno || x.cognome.localeCompare(y.cognome)).map(r=>`<tr><td>${chi(r)}</td><td class="small">${esc(r.email)}</td><td>${ANNI[r.anno]?.label||"—"}</td><td>${r.user_id?'<span class="chip ok">Attivo</span>':'<span class="chip">In attesa del primo accesso</span>'}</td></tr>`).join("")}
       </tbody></table></div></details>` : `<p class="muted">Nessun account ancora: carica il file Excel qui sopra.</p>`}
   </div>` : ""}`;
 };
@@ -969,8 +985,8 @@ function leggiStorico(buf){
     if (!piene.length){ vuote++; return; }
     const s = trova(norm(v[c.mail]), norm(v[c.mat]), norm(v[c.nome])), chi = String(v[c.nome] ?? v[c.mail] ?? "").trim();
     if (!s) return err.push(`${riga}${chi ? ` (${chi})` : ""}: studente non trovato. Controlla mail o matricola.`);
-    if (s.anno === 1) return err.push(`${riga} (${s.n}): è del I anno, che parte da zero. Togli la riga.`);
-    if (visti.has(s.id)) return err.push(`${riga} (${s.n}): studente già presente alla riga ${visti.get(s.id)}.`);
+    if (s.anno === 1) return err.push(`${riga} (${nomeVisto(s)}): è del I anno, che parte da zero. Togli la riga.`);
+    if (visti.has(s.id)) return err.push(`${riga} (${nomeVisto(s)}): studente già presente alla riga ${visti.get(s.id)}.`);
     const hist = [], prob = [];
     piene.forEach(([n,a,o]) => {
       const ra = String(v[a]).trim(), ro = o>=0 ? String(v[o]).trim() : "", rep = repartoDa(ra), osp = ro ? ospedaleDa(ro) : null;
@@ -979,7 +995,7 @@ function leggiStorico(buf){
       else if (ro && !osp) prob.push(`Ospedale ${n} "${ro}" non esiste`);
       else hist.push([rep, osp || null]);
     });
-    if (prob.length) return err.push(`${riga} (${s.n}): ${prob.join("; ")}.`);
+    if (prob.length) return err.push(`${riga} (${nomeVisto(s)}): ${prob.join("; ")}.`);
     visti.set(s.id, i+2); ok.push({s, hist});
   });
   return {ok, err, vuote};
@@ -1031,7 +1047,7 @@ C.storico = () => {
         <div class="chips"><span class="chip ok">${imp.ok.length} studenti pronti</span><span class="chip">${imp.ok.reduce((t,r)=>t+r.hist.length,0)} tirocini</span>${imp.vuote?`<span class="chip">${imp.vuote} righe senza reparti, ignorate</span>`:""}${imp.err.length?`<span class="chip bad">${imp.err.length} righe da correggere</span>`:""}</div>
         ${imp.err.length ? `<p class="small err">Queste righe non verranno caricate: correggile nel file e ricaricalo.</p><ul class="glist small">${imp.err.slice(0,12).map(e=>`<li>${esc(e)}</li>`).join("")}${imp.err.length>12?`<li class="muted">… e altre ${imp.err.length-12}</li>`:""}</ul>` : ""}
         ${imp.ok.length ? `<div class="tbl-wrap"><table><thead><tr><th>Studente</th><th>Anno</th><th>Reparti svolti, in ordine</th></tr></thead><tbody>
-          ${imp.ok.slice(0,8).map(({s,hist})=>`<tr><td>${esc(s.n)}</td><td>${ANNI[s.anno].label}</td><td><div class="chips">${hist.map(([a])=>chip(a)).join("")}</div></td></tr>`).join("")}</tbody></table></div>
+          ${imp.ok.slice(0,8).map(({s,hist})=>`<tr><td>${chi(s)}</td><td>${ANNI[s.anno].label}</td><td><div class="chips">${hist.map(([a])=>chip(a)).join("")}</div></td></tr>`).join("")}</tbody></table></div>
           ${imp.ok.length>8?`<p class="small muted">… e altri ${imp.ok.length-8}.</p>`:""}` : ""}
         <div class="btn-row"><button class="btn" data-action="stor-applica" ${imp.ok.length ? "" : "disabled"}>Carica lo storico di ${imp.ok.length} studenti</button><button class="btn ghost" data-action="stor-annulla">Annulla</button></div>
       </div>` : ""}
@@ -1040,7 +1056,7 @@ C.storico = () => {
       <div class="filters" role="group" aria-label="Mostra">${[["all",`Tutti · ${Y.length}`],["senza",`Senza storico · ${senza}`]].map(([v,l])=>`<button data-action="stor-filt" data-v="${v}" aria-pressed="${(st.storFilt||"all")===v}">${l}</button>`).join("")}</div></div>
       <div class="tbl-wrap"><table><thead><tr><th>Studente</th><th>Reparti svolti</th><th>Reparti fatti per livello</th><th></th></tr></thead><tbody>
       ${L.map(s => { const p = prima(s), ora = s.hist.find(h=>h[2]===ORA);
-        return `<tr><td class="who"><b>${esc(s.n)}</b><small class="num">${esc(s.m||"matricola —")}</small></td>
+        return `<tr><td>${chi(s)}</td>
         <td>${p.length || ora ? `<div class="chips">${p.map(([a,h])=>chip(a, H[h] ? ` · ${H[h].city}` : "")).join("")}${ora ? chip(ora[0], " · in corso") : ""}</div>` : `<span class="chip bad">Da caricare</span>`}</td>
         <td><div class="chips">${lv(s)}</div></td>
         <td><button class="btn ghost sm" data-action="edit-stud" data-sid="${s.id}" data-from="storico">Modifica</button></td></tr>`; }).join("") || `<tr><td colspan="4" class="muted">Tutti gli studenti hanno lo storico caricato.</td></tr>`}
@@ -1092,7 +1108,7 @@ function leggiOre(buf){
     if (!(ore >= 0 && ore <= 3000)) return err.push(`${riga}${chi ? ` (${chi})` : ""}: "${v[c.ore]}" non è un numero di ore valido.`);
     const s = trovaStudente(norm(v[c.mail]), norm(v[c.mat]), norm(v[c.nome]));
     if (!s) return err.push(`${riga}${chi ? ` (${chi})` : ""}: studente non trovato. Controlla mail o matricola.`);
-    if (visti.has(s.id)) return err.push(`${riga} (${s.n}): studente già presente alla riga ${visti.get(s.id)}.`);
+    if (visti.has(s.id)) return err.push(`${riga} (${nomeVisto(s)}): studente già presente alla riga ${visti.get(s.id)}.`);
     visti.set(s.id, i+2); ok.push({s, ore:Math.round(ore*10)/10});
   });
   return {ok, err, vuote};
@@ -1127,7 +1143,7 @@ function caricaOreCard(){
       <div class="chips"><span class="chip ok">${imp.ok.length} studenti pronti</span>${imp.vuote?`<span class="chip">${imp.vuote} righe senza ore, ignorate</span>`:""}${imp.err.length?`<span class="chip bad">${imp.err.length} righe da correggere</span>`:""}</div>
       ${imp.err.length ? `<p class="small err">Queste righe non verranno caricate: correggile nel file e ricaricalo.</p><ul class="glist small">${imp.err.slice(0,12).map(e=>`<li>${esc(e)}</li>`).join("")}${imp.err.length>12?`<li class="muted">… e altre ${imp.err.length-12}</li>`:""}</ul>` : ""}
       ${imp.ok.length ? `<div class="tbl-wrap"><table><thead><tr><th>Studente</th><th>Anno</th><th>Ore già svolte</th></tr></thead><tbody>
-        ${imp.ok.slice(0,8).map(({s,ore})=>`<tr><td>${esc(s.n)}</td><td>${ANNI[s.anno].label}</td><td class="num">${ore} h</td></tr>`).join("")}</tbody></table></div>
+        ${imp.ok.slice(0,8).map(({s,ore})=>`<tr><td>${chi(s)}</td><td>${ANNI[s.anno].label}</td><td class="num">${ore} h</td></tr>`).join("")}</tbody></table></div>
         ${imp.ok.length>8?`<p class="small muted">… e altri ${imp.ok.length-8}.</p>`:""}` : ""}
       <div class="btn-row"><button class="btn" data-action="ore-applica" ${imp.ok.length ? "" : "disabled"}>Carica le ore di ${imp.ok.length} studenti</button><button class="btn ghost" data-action="ore-annulla">Annulla</button></div>
     </div>` : ""}
@@ -1142,8 +1158,8 @@ async function applicaStorico(){
 C.studenti = () => {
   const R = assignment(), Y = SY(), daSegnare = Y.filter(s=>!s.erasmus && !reqOk(s)).length;
   const q = (st.q||"").trim().toLowerCase(), f = st.sfilt || "all";
-  const FILTRI = {all:["Tutti", ()=>true], req:["Requisiti mancanti", s=>!s.erasmus && !reqOk(s)], senza:["Senza reparto", s=>!s.erasmus && !R.find(x=>x.s===s)?.w], dati:["Dati da completare", s=>s.media==null || !s.com]};
-  const L = Y.filter(s => FILTRI[f][1](s) && (!q || s.n.toLowerCase().includes(q) || (s.m||"").toLowerCase().includes(q)));
+  const FILTRI = {all:["Tutti", ()=>true], req:["Requisiti mancanti", s=>!s.erasmus && !reqOk(s)], senza:["Senza reparto", s=>!s.erasmus && !inCorso(s.id)], dati:["Dati da completare", s=>s.media==null || !s.com]};
+  const L = Y.filter(s => FILTRI[f][1](s) && (!q || s.n.toLowerCase().includes(q) || nomeVisto(s).toLowerCase().includes(q) || (s.m||"").toLowerCase().includes(q)));
   if (!L.some(s=>s.id===st.sel)) st.sel = L[0]?.id || Y[0]?.id;
   return `<div class="stud">
     <div class="card">
@@ -1154,11 +1170,11 @@ C.studenti = () => {
       <div class="search"><input id="q-stud" type="search" placeholder="Cerca per cognome o matricola…" value="${esc(st.q||"")}" aria-label="Cerca studente" autocomplete="off"></div>
       <div class="filters" style="margin-bottom:10px" role="group" aria-label="Mostra">${Object.entries(FILTRI).map(([k,[l,fn]])=>`<button data-action="sfilt" data-v="${k}" aria-pressed="${k===f}">${l} · ${Y.filter(fn).length}</button>`).join("")}</div>
       <div class="tbl-wrap"><table><thead><tr><th>Studente</th><th>Requisiti</th><th>Reparto attuale</th><th>Ore</th></tr></thead><tbody>
-      ${L.map(s=>{const r=R.find(x=>x.s===s), mr=reqMancanti(s).length;
+      ${L.map(s=>{const w=inCorso(s.id), mr=reqMancanti(s).length;
         return `<tr class="click ${s.id===st.sel?"sel":""}" data-action="sel-stud" data-sid="${s.id}" tabindex="0">
-        <td class="who"><b>${esc(s.n)}</b><small class="num">${esc(s.m||"matricola —")}</small></td>
+        <td>${chi(s)}</td>
         <td>${s.erasmus ? `<span class="chip good">Erasmus</span>` : mr ? `<span class="chip bad">${mr===3?"Da verificare":`Manca${mr>1?"no":""} ${mr}`}</span>` : `<span class="chip ok">Completi</span>`}</td>
-        <td>${r?.w?chip(r.w.a):'<span class="muted">—</span>'}</td>
+        <td>${w?chip(w.a):'<span class="muted">—</span>'}</td>
         <td class="num">${oreTxt(s)}</td></tr>`}).join("") || `<tr><td colspan="4" class="muted">Nessuno studente corrisponde alla ricerca.</td></tr>`}
       </tbody></table></div>
     </div>
@@ -1166,11 +1182,11 @@ C.studenti = () => {
   </div>`;
 };
 function studDetail(sid, coord){
-  const s = student(sid), r = mine(sid) || {rank:"—"}, sm = summary(sid), o = oreAnno(s), lab = ANNI[s.anno].label;
+  const s = student(sid), r = mine(sid) || {rank:"—"}, w = inCorso(sid), sm = summary(sid), o = oreAnno(s), lab = ANNI[s.anno].label;
   const p = prima(s), missA = AREAS.filter(a=>!p.some(h=>h[0]===a)), missH = Object.keys(H).filter(h=>!p.some(x=>x[1]===h));
   // Scheda divisa in sezioni con un titolo ciascuna: requisiti, tirocinio attuale, dati, percorso, ore
   return `<div class="card detail">
-    <div class="card-h" style="margin:0;align-items:flex-start"><div><h2>${esc(s.n)}</h2><p class="muted num small">${lab} · ${esc(s.m||"matricola —")}</p></div>
+    <div class="card-h" style="margin:0;align-items:flex-start"><div><h2>${esc(nomeVisto(s))}</h2><p class="muted num small">${esc(s.m||"matricola —")} · ${lab}</p></div>
       ${coord?`<button class="btn ghost sm" data-action="edit-stud" data-sid="${s.id}">Modifica dati</button>`:""}</div>
     ${coord && (s.media==null||!s.com) ? `<p class="small chip bad" style="white-space:normal">Da completare: ${[s.media==null&&"media",!s.com&&"domicilio",!p.length&&s.anno>1&&"tirocini svolti"].filter(Boolean).join(", ")}.</p>` : ""}
     <div class="dsec"><h3>Requisiti</h3>
@@ -1178,8 +1194,8 @@ function studDetail(sid, coord){
       <p class="small ${reqOk(s)?"muted":"err"}">${reqOk(s) ? "Completi: può essere assegnato." : coord ? "Finché manca un requisito non viene assegnato." : "Finché manca un requisito non puoi essere assegnato: rivolgiti al coordinatore."}</p>
     </div>
     <div class="dsec"><h3>Tirocinio in corso</h3>
-      <p>${s.erasmus?`<span class="chip good">Erasmus ${esc(s.erasmus)}</span>`:r.w?`${chip(r.w.a)} · <span class="muted">${esc(H[r.w.h].n)}</span>`:'<span class="chip bad">Da assegnare</span>'}</p>
-      ${r.w?`<div class="chips">${reasons(r.f)}</div>`:""}
+      <p>${s.erasmus?`<span class="chip good">Erasmus ${esc(s.erasmus)}</span>`:w?`${chip(w.a)} · <span class="muted">${esc(H[w.h]?.n || "ospedale non indicato")}</span>`:'<span class="chip bad">Da assegnare</span>'}</p>
+      ${!s.erasmus && !w && r.w ? `<p class="small muted">Non ancora pubblicato. Proposta dell'algoritmo: ${esc(wardName(r.w))}.</p>` : ""}
     </div>
     <div class="dsec"><h3>Dati e preferenze</h3>
       <dl class="kv">
@@ -1203,8 +1219,8 @@ function studDetail(sid, coord){
 function studForm(){
   const e = st.editing, opt = (list,v) => list.map(([val,txt])=>`<option value="${esc(val)}" ${val===v?"selected":""}>${esc(txt)}</option>`).join("");
   return `<form class="card detail" data-form="stud" novalidate>
-    <div><p class="label">${e.id?"Modifica dati":"Nuovo studente"}</p><h2 style="margin-top:2px">${e.id?esc(e.n):"Aggiungi studente"}</h2></div>
-    <div class="field"><label for="f-n">Nome e cognome</label><input id="f-n" value="${esc(e.n)}" autocomplete="off"></div>
+    <div><p class="label">${e.id?"Modifica dati":"Nuovo studente"}</p><h2 style="margin-top:2px">${e.id?esc(nomeVisto(student(e.id))):"Aggiungi studente"}</h2></div>
+    <div class="field"><label for="f-n">Cognome e iniziale del nome (es. Rossi M.)</label><input id="f-n" value="${esc(e.n)}" autocomplete="off"></div>
     <div class="row2">
       <div class="field"><label for="f-m">Matricola</label><input id="f-m" value="${esc(e.m)}" autocomplete="off"></div>
       <div class="field"><label for="f-media">Media voti</label><input id="f-media" type="number" min="18" max="30" step="0.1" value="${esc(e.media??"")}" placeholder="Non indicata"></div>
@@ -1245,12 +1261,13 @@ function saveForm(){
   // l'editor mostra solo i tirocini precedenti: il reparto del periodo in corso (dalla pubblicazione) resta in fondo
   const ora = e.id ? student(e.id).hist.filter(h=>h[2]===ORA) : [];
   const data = {n, m, media: vuota ? null : Math.round(media*10)/10, com:e.com||null, hist:[...e.hist, ...ora].slice(0,MAX_STORICO), anno:e.anno, ore:Math.round(oreP*10)/10};
-  if (e.id){ Object.assign(student(e.id), data); salvaStorico([student(e.id)]); salvaOre([student(e.id)]); }
+  if (e.id){ const s = student(e.id); if (s.n !== n){ delete s.cognome; delete s.nome; }   // nome cambiato a mano: vale quello scritto
+    Object.assign(s, data); salvaStorico([student(e.id)]); salvaOre([student(e.id)]); }
   else { const id = "s"+(Math.max(...S.map(s=>+s.id.slice(1)||0))+1); S.push({id, ore:0, req:{}, pref:[], note:"", ...data}); st.sel = id; }
-  st.editing = null; render(); toast(e.id ? "Dati aggiornati." : `Studente aggiunto: ${n}.`);
+  st.editing = null; render(); toast(e.id ? "Dati aggiornati." : `Studente aggiunto: ${nomeVisto({n})}.`);
 }
 
-C.reparti = () => { const ok = assignment().filter(r=>r.w), sel = st.repH || "H1";
+C.reparti = () => { const ok = SY().map(s=>({s, w:inCorso(s.id)})).filter(r=>r.w), sel = st.repH || "H1";
   // un ospedale alla volta, scelto con le schede: niente pagina lunghissima
   return `<div class="section-tabs" role="group" aria-label="Ospedale">${Object.entries(H).map(([id,h])=>`<button data-action="rep-h" data-v="${id}" aria-pressed="${id===sel}">${h.city} <span class="muted num">· ${ok.filter(r=>r.w.h===id).length} studenti</span></button>`).join("")}</div>
   <p class="small muted">Posti reali per periodo (coordinamento, dicembre 2026). <b>Gruppo A</b>: I anno e I semestre del II anno. <b>Gruppo B</b>: II semestre del II anno e III anno. Ogni Guida segue al massimo 2 studenti; i tutor sono di esempio.</p>` +
@@ -1261,7 +1278,7 @@ C.reparti = () => { const ok = assignment().filter(r=>r.w), sel = st.repH || "H1
       return `<tr><td><b style="font-weight:600">${w.a}</b></td><td title="${GRUPPO_TXT[w.g]}"><span class="chip${w.g===gruppo(st.anno)?" ok":""}">${w.g}</span></td><td>${livChip(w.a)}</td>
       <td class="muted">${w.tutor}</td><td class="num">${Math.ceil(w.posti/2)}</td>
       <td><div class="cap" aria-label="${who.length} su ${w.posti} posti">${Array.from({length:Math.max(w.posti,who.length)},(_,k)=>`<i class="${k<who.length?"on":""}"></i>`).join("")}</div></td>
-      <td>${who.map(r=>esc(r.s.n)).join(", ")||'<span class="muted">—</span>'}</td></tr>`}).join("")}
+      <td>${who.length ? `<div class="chips">${who.map(r=>chi(r.s)).join("")}</div>` : '<span class="muted">—</span>'}</td></tr>`}).join("")}
     </tbody></table></div></div>`).join(""); };
 
 C.calendario = () => {
@@ -1340,8 +1357,8 @@ C.presenze = () => {
         <button class="icon-btn" data-action="day" data-step="1" ${k>=UPTO.length-1?"disabled":""} aria-label="Giorno successivo">›</button></div></div>
     <div class="chips" style="margin-bottom:12px"><span class="chip ok">Presenti ${cnt("Presente")+cnt("Ritardo")}</span>${d===TODAY?`<span class="chip good">In reparto ${cnt("In reparto")}</span>`:""}<span class="chip bad">Ritardi ${cnt("Ritardo")}</span><span class="chip bad">Assenti ${cnt("Assente")}</span>${cnt("Uscita mancante")?`<span class="chip bad">Uscite mancanti ${cnt("Uscita mancante")}</span>`:""}</div>
     <div class="tbl-wrap"><table><thead><tr><th>Studente</th><th>Reparto</th><th>Entrata</th><th>Uscita</th><th>Ore</th><th>Stato</th><th></th></tr></thead><tbody>
-    ${rows.map(({r,a})=>{const [l,c]=status(a,d), w = a ? WARDS.find(x=>x.id===a.w) : r.w;
-      return `<tr><td class="who"><b>${esc(r.s.n)}</b><small class="num">${esc(r.s.m)}</small></td>
+    ${rows.map(({r,a})=>{const [l,c]=status(a,d), w = a ? WARDS.find(x=>x.id===a.w) : inCorso(r.s.id);
+      return `<tr><td>${chi(r.s)}</td>
       <td class="small">${w?esc(w.a):"—"}</td>
       <td class="num">${a?a.in:"—"}</td><td class="num">${a?.out||"—"}</td><td class="num">${a?.out?hours(a).toFixed(1):"—"}</td>
       <td><div class="chips"><span class="chip ${c}">${l}</span>${a?.via==="manuale"?'<span class="chip">manuale</span>':""}</div></td>
@@ -1356,7 +1373,7 @@ C.presenze = () => {
     <div class="tbl-wrap"><table><thead><tr><th>Studente</th><th>Turni</th><th>Ore periodo</th><th>Avanzamento</th><th>Assenze</th><th>Ritardi</th><th>Monte ore anno</th></tr></thead><tbody>
     ${SY().map(s=>{const sm=summary(s.id), open=st.open===s.id, o=oreAnno(s);
       return `<tr class="click ${open?"sel":""}" data-action="open" data-sid="${s.id}" tabindex="0" aria-expanded="${open}">
-        <td><b style="font-weight:600">${esc(s.n)}</b></td><td class="num">${sm.giorni}</td><td class="num">${Math.round(sm.ore)} h</td>
+        <td>${chi(s)}</td><td class="num">${sm.giorni}</td><td class="num">${Math.round(sm.ore)} h</td>
         <td style="min-width:120px"><div class="bar wide"><i style="width:${Math.min(100,sm.ore/ORE_TARGET*100)}%"></i></div><small class="muted num">${Math.round(sm.ore/ORE_TARGET*100)}%</small></td>
         <td class="num">${sm.assenze}</td><td class="num">${sm.ritardi}</td>
         <td class="num">${oreTxt(s)} <span class="chip ${o.c}">${o.txt}</span></td></tr>
@@ -1371,14 +1388,14 @@ C.messaggi = () => {
   M.filter(m=>m.sid===st.thread&&m.from==="s").forEach(m=>m.readC=true);
   return `<div class="inbox">
     <div class="card threads" style="padding:8px">${ids.map(id=>{const last=M.filter(m=>m.sid===id).at(-1), n=M.filter(m=>m.sid===id&&m.from==="s"&&!m.readC).length;
-      return `<button data-action="thread" data-sid="${id}" aria-current="${id===st.thread}"><b>${esc(student(id)?.n)}</b>${n?`<span class="badge">${n}</span>`:`<span class="muted small">${esc(last.t.split(",")[0])}</span>`}<small>${last.from==="c"?"Tu: ":""}${esc(last.text)}</small></button>`}).join("")}</div>
+      return `<button data-action="thread" data-sid="${id}" aria-current="${id===st.thread}"><b>${esc(nomeVisto(student(id)))}</b>${n?`<span class="badge">${n}</span>`:`<span class="muted small">${esc(last.t.split(",")[0])}</span>`}<small>${last.from==="c"?"Tu: ":""}${esc(last.text)}</small></button>`}).join("")}</div>
     <div class="card">${chatBox(st.thread,"c")}</div>
   </div>`;
 };
 function chatBox(sid, me){
   const s = student(sid);
-  return `<div class="card-h"><div><h2>${me==="c"?esc(s?.n):"Michele Massaro"}</h2><p class="muted small">${me==="c"?esc(s?.m)+" · "+esc(wardName(mine(sid)?.w)):"Risposta di solito entro un giorno lavorativo"}</p></div></div>
-    <div class="chat" id="chat">${M.filter(m=>m.sid===sid).map(m=>`<div class="msg ${m.from===me?"me":""}">${m.tipo?`<span class="chip" style="margin-bottom:4px">${esc(m.tipo)}</span><br>`:""}${esc(m.text)}<small>${m.from==="c"?"M. Massaro":esc(s?.n)} · ${esc(m.t)}</small></div>`).join("")||'<p class="muted small">Nessun messaggio ancora.</p>'}</div>
+  return `<div class="card-h"><div><h2>${me==="c"?esc(nomeVisto(s)):"Michele Massaro"}</h2><p class="muted small">${me==="c"?esc(s?.m||"matricola —")+" · "+esc(wardName(inCorso(sid))):"Risposta di solito entro un giorno lavorativo"}</p></div></div>
+    <div class="chat" id="chat">${M.filter(m=>m.sid===sid).map(m=>`<div class="msg ${m.from===me?"me":""}">${m.tipo?`<span class="chip" style="margin-bottom:4px">${esc(m.tipo)}</span><br>`:""}${esc(m.text)}<small>${m.from==="c"?"M. Massaro":esc(nomeVisto(s))} · ${esc(m.t)}</small></div>`).join("")||'<p class="muted small">Nessun messaggio ancora.</p>'}</div>
     <form class="compose" data-form="msg">
       ${me==="s"?`<div class="field"><label for="msg-tipo">Argomento</label><select id="msg-tipo">${["Domanda","Assenza","Cambio turno","Documenti","Altro"].map(x=>`<option>${x}</option>`).join("")}</select></div>`:""}
       <div class="field"><label for="msg-text">${me==="s"?"Messaggio":"Rispondi"}</label><textarea id="msg-text" maxlength="1000" placeholder="${me==="s"?"Scrivi al coordinatore…":"Scrivi una risposta…"}"></textarea></div>
@@ -1421,13 +1438,13 @@ function calendar(sid){
     <div class="legend"><span><i style="background:var(--light-soft)"></i>Presente</span><span><i style="background:var(--warn-soft)"></i>Ritardo</span><span><i style="background:var(--heavy-soft)"></i>Assente</span><span><i style="background:var(--bg);outline:2px solid var(--accent);outline-offset:-2px"></i>Oggi</span></div>`;
 }
 P.home = () => {
-  const s = student(st.me), r = mine(st.me), sm = summary(st.me), a = rec(st.me,TODAY);
+  const s = student(st.me), w = inCorso(st.me), f = w?.id && fit(s, w, st.W), sm = summary(st.me), a = rec(st.me,TODAY);
   if (s.erasmus) return `<div class="card hero"><p class="label">${ANNI[s.anno].label}</p><div class="ward">Erasmus · ${esc(s.erasmus)}</div><p class="muted">In questo periodo sei in mobilità Erasmus: il tirocinio e le ore si registrano con l'università ospitante.</p></div>`;
   if (!reqOk(s)) return `<div class="card scan"><p class="label">${ANNI[s.anno].label}</p><h2>Non puoi ancora essere assegnato a un reparto</h2>
     <p class="muted">Per iniziare il tirocinio servono tutti i requisiti obbligatori. Quelli mancanti vanno completati e poi segnalati al coordinatore.</p>
     <div class="reqs" style="width:100%">${REQ.map(([k,l])=>`<div class="req ${s.req[k]?"on":""}"><span aria-hidden="true">${s.req[k]?"✓":"✗"}</span><span>${l}${s.req[k]?"":" · <b>mancante</b>"}</span></div>`).join("")}</div>
     <div class="btn-row"><button class="btn" data-go="messaggi">Scrivi al coordinatore</button><button class="btn ghost" data-go="preferenze">Indica le tue preferenze</button></div></div>`;
-  if (!r?.w) return `<div class="card"><h2>In attesa di assegnazione</h2><p class="muted" style="margin-top:6px">Il coordinatore non ha ancora pubblicato il tuo reparto per questo periodo.</p></div>`;
+  if (!w) return `<div class="card"><h2>In attesa di assegnazione</h2><p class="muted" style="margin-top:6px">Il coordinatore non ha ancora pubblicato il tuo reparto per questo periodo.</p>${st.real ? "" : `<p class="small muted" style="margin-top:6px">Demo: entra come coordinatore e pubblica l'assegnazione del ${ANNI[s.anno].label} per vedere qui il reparto.</p>`}</div>`;
   const o = oreAnno(s);
   // In alto la cosa da fare oggi; sotto il reparto e le ore. Calendario e registro stanno in "Presenze".
   return `<div class="card action-card">
@@ -1439,9 +1456,9 @@ P.home = () => {
     <div class="grid2">
     <div class="card hero">
       <p class="label">Il tuo reparto · ${PERIODO}</p>
-      <div><div class="ward">${esc(r.w.a)}</div><p class="muted">${esc(H[r.w.h].n)}${LIV[r.w.a] ? ` · ${LIV_TXT[LIV[r.w.a]].toLowerCase()}` : ""}</p></div>
-      <dl class="kv"><dt>Turno</dt><dd>07:00 – 14:00, lunedì–venerdì</dd><dt>Tutor</dt><dd>${esc(r.w.tutor)}</dd><dt>Distanza</dt><dd class="num">${r.f.d==null?"Domicilio non indicato":`${r.f.d} km da ${esc(s.com)}`}</dd></dl>
-      <div class="why"><b>Perché questo reparto</b><div class="chips">${reasons(r.f)}</div></div>
+      <div><div class="ward">${esc(w.a)}</div><p class="muted">${esc(H[w.h]?.n || "Ospedale non indicato")}${LIV[w.a] ? ` · ${LIV_TXT[LIV[w.a]].toLowerCase()}` : ""}</p></div>
+      <dl class="kv"><dt>Turno</dt><dd>07:00 – 14:00, lunedì–venerdì</dd><dt>Tutor</dt><dd>${esc(w.tutor)}</dd><dt>Distanza</dt><dd class="num">${!f || f.d==null?"Domicilio non indicato":`${f.d} km da ${esc(s.com)}`}</dd></dl>
+      ${f ? `<div class="why"><b>Perché questo reparto</b><div class="chips">${reasons(f)}</div></div>` : ""}
     </div>
     <div class="card"><div class="card-h"><h2>Le tue ore</h2></div>
       <p class="small muted">In questo periodo</p>
@@ -1484,20 +1501,20 @@ P.percorso = () => {
     <div class="card"><h2 style="margin-bottom:14px">Cosa ti aspetta</h2>
       <dl class="kv">
         <dt>Prossimi periodi</dt><dd class="num">${PERIODI.filter(p=>p.anno===s.anno && p.dal>TODAY).map(p=>`${fmtDay(p.dal,{day:"numeric",month:"short"})} – ${fmtDay(p.al,{day:"numeric",month:"short"})}`).join("<br>") || "—"}</dd>
-        <dt>Ospedali visti</dt><dd class="num">${new Set([...prima(s).map(h=>h[1]), mine(st.me)?.w?.h].filter(Boolean)).size} su ${Object.keys(H).length}</dd>
+        <dt>Ospedali visti</dt><dd class="num">${new Set(s.hist.map(h=>h[1]).filter(Boolean)).size} su ${Object.keys(H).length}</dd>
       </dl>
       <p class="muted small" style="margin-top:14px">Un tirocinio passato non è giusto? Scrivi al coordinatore da <button class="linkbtn" data-go="messaggi">Messaggi</button>.</p>
     </div></div>`;
 };
 P.presenze = () => {
-  const r = mine(st.me), a = rec(st.me,TODAY), sm = summary(st.me);
+  const w = inCorso(st.me), a = rec(st.me,TODAY), sm = summary(st.me);
   const list = recs(st.me).slice().sort((x,y)=>y.d.localeCompare(x.d));
   return `<div class="grid2">
     <div class="card scan">
       <p class="label">Oggi · ${fmtDay(TODAY,{weekday:"long",day:"numeric",month:"long"})}</p>
       <p class="state">${!a?"Entrata non registrata":!a.out?`In reparto dalle ${a.in}`:`Turno completato · ${hours(a).toFixed(1)} h`}</p>
-      <p class="muted small">${r?.w?`${esc(r.w.a)} · ${esc(H[r.w.h].n)} · turno 07:00–14:00`:"Nessun reparto assegnato"}</p>
-      <button class="btn big" data-action="scan-open" ${!r?.w||a?.out?"disabled":""}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${I.qr}</svg>${!a?"Scansiona QR di entrata":!a.out?"Scansiona QR di uscita":"Turno completato"}</button>
+      <p class="muted small">${w?`${esc(wardName(w))} · turno 07:00–14:00`:"Nessun reparto assegnato"}</p>
+      <button class="btn big" data-action="scan-open" ${!w?.id||a?.out?"disabled":""}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${I.qr}</svg>${!a?"Scansiona QR di entrata":!a.out?"Scansiona QR di uscita":"Turno completato"}</button>
       <p class="muted small">Il QR è esposto all'ingresso del reparto e cambia ogni 30 secondi.</p>
     </div>
     <div class="card"><div class="card-h"><h2>Ore di tirocinio</h2><span class="num score">${Math.round(sm.ore)} / ${ORE_TARGET} h</span></div>
@@ -1517,7 +1534,7 @@ P.messaggi = () => { M.filter(m=>m.sid===st.me&&m.from==="c").forEach(m=>m.readS
 const K = {};
 K.qr = () => {
   const w = WARDS.find(x=>x.id===st.qrWard);
-  const attesi = [1,2,3].flatMap(a=>assignment(a)).filter(r=>r.w?.id===w.id).map(r=>({s:r.s, a:rec(r.s.id,TODAY)}));
+  const attesi = S.filter(s=>inCorso(s.id)?.id===w.id).map(s=>({s, a:rec(s.id,TODAY)}));
   const dentro = attesi.filter(x=>x.a && !x.a.out).length, usciti = attesi.filter(x=>x.a?.out).length;
   return `<div class="grid2">
     <div class="card qr-screen" id="qr-screen">
@@ -1532,7 +1549,7 @@ K.qr = () => {
       <div class="card-h"><h2>Studenti di oggi</h2><span class="muted small">${fmtDay(TODAY,{weekday:"long",day:"numeric",month:"long"})}</span></div>
       <div class="chips" style="margin-bottom:12px"><span class="chip good">In reparto ${dentro}</span><span class="chip ok">Usciti ${usciti}</span><span class="chip">Attesi ${attesi.length}</span></div>
       <div class="tbl-wrap"><table><thead><tr><th>Studente</th><th>Anno</th><th>Entrata</th><th>Uscita</th></tr></thead><tbody>
-      ${attesi.map(({s,a})=>`<tr><td><b style="font-weight:600">${esc(s.n)}</b></td><td class="small">${ANNI[s.anno].label}</td>
+      ${attesi.map(({s,a})=>`<tr><td>${chi(s)}</td><td class="small">${ANNI[s.anno].label}</td>
         <td class="num">${a ? a.in + (isLate(a)?' <span class="chip bad">ritardo</span>':"") : '<span class="muted">non ancora arrivato</span>'}</td><td class="num">${a?.out||"—"}</td></tr>`).join("")
         || `<tr><td colspan="4" class="muted">Nessuno studente assegnato a questo reparto nel periodo in corso.</td></tr>`}
       </tbody></table></div>
@@ -1665,7 +1682,7 @@ function unisciIscritti(rows){
   const anniDb = new Set(rows.map(r=>r.anno));
   for (let i=S.length-1; i>=0; i--) if (S[i].fonte==="registro" && anniDb.has(S[i].anno)) S.splice(i,1);
   rows.forEach(r => {
-    const dati = {n:`${r.cognome} ${r.nome}`, m:r.matricola||"", anno:r.anno, email:r.email, ore:+r.ore_pregresse||0}, s = student(idDaIscritto(r));
+    const dati = {n:`${r.cognome} ${r.nome}`, cognome:r.cognome, nome:r.nome, m:r.matricola||"", anno:r.anno, email:r.email, ore:+r.ore_pregresse||0}, s = student(idDaIscritto(r));
     if (s) Object.assign(s, dati);
     else S.push({id:idDaIscritto(r), ...dati, media:null, com:null, hist:[], req:{}, pref:[], note:"", fonte:"db"});
   });
@@ -1745,7 +1762,7 @@ function loginView(){
   return `<form class="card login-form" data-form="login" novalidate>
     ${back}<div><p class="label">Area studente</p><h2>Accesso studente</h2></div>
     <div class="field"><label for="l-anno">Anno di corso</label><select id="l-anno">${Object.entries(ANNI).map(([k,a])=>`<option value="${k}" ${+k===anno?"selected":""}>${a.label}</option>`).join("")}</select></div>
-    <div class="field"><label for="l-stud">Studente</label><select id="l-stud"><option value="">Scegli il tuo nome…</option>${S.filter(s=>s.anno===anno).sort((a,b)=>a.n.localeCompare(b.n)).map(s=>`<option value="${s.id}">${esc(s.n)}${s.m?` · ${esc(s.m)}`:""}</option>`).join("")}</select></div>
+    <div class="field"><label for="l-stud">Studente</label><select id="l-stud"><option value="">Scegli il tuo nome…</option>${S.filter(s=>s.anno===anno).sort((a,b)=>a.n.localeCompare(b.n)).map(s=>`<option value="${s.id}">${esc(nomeVisto(s))} · ${esc(s.m||"matricola —")}</option>`).join("")}</select></div>
     <div class="field"><label for="l-pass">Password</label><input id="l-pass" type="password" autocomplete="off"></div>
     <p class="err" id="l-err" hidden></p>
     <button class="btn wide" type="submit">Accedi</button>${note}</form>`;
@@ -1762,7 +1779,7 @@ function doLogin(){
   if (st.loginAs==="caposala") st.qrWard = $("l-rep").value;
   st.role = st.loginAs; st.view = NAV[st.role][0][0]; st.editing = null;
   render(); scrollTo({top:0});
-  toast(st.role==="coord" ? `Benvenuto, ${COORD.n}.` : st.role==="caposala" ? `Accesso al reparto ${WARDS.find(w=>w.id===st.qrWard).a}.` : `Ciao ${student(st.me).n}, accesso effettuato.`);
+  toast(st.role==="coord" ? `Benvenuto, ${COORD.n}.` : st.role==="caposala" ? `Accesso al reparto ${WARDS.find(w=>w.id===st.qrWard).a}.` : `Ciao ${nomeVisto(student(st.me))}, accesso effettuato.`);
 }
 
 // ================= Render =================
@@ -1786,7 +1803,7 @@ function render(){
     ? `<span class="avatar" aria-hidden="true">${esc((st.real?.nome || COORD.n).split(" ").map(x=>x[0]).join("").slice(0,2))}</span><span><b>${esc(st.real?.nome || COORD.n)}</b><br>${{visualizzatore:"Visualizzatore (sola lettura)", amministratore:"Amministratore (modifica come il coordinatore)"}[st.real?.ruolo] || "Coordinatore tirocini"} · ${st.real ? esc(st.real.email) : "demo"}</span>${exit}`
     : st.role==="caposala"
     ? `<span class="avatar" aria-hidden="true">IF</span><span><b>Incarico di Funzione Amministrativa · ${esc(rep.a)}</b><br>${esc(H[rep.h].f)} · ${H[rep.h].city}</span>${exit}`
-    : `<span class="avatar" aria-hidden="true">${esc(student(st.me).n.split(" ").map(x=>x[0]).join("").slice(0,2))}</span><span><b>${esc(student(st.me).n)}</b><br>Studente · ${ANNI[student(st.me).anno].label}</span>${exit}`;
+    : `<span class="avatar" aria-hidden="true">${esc(nomeVisto(student(st.me)).replace(/[^\p{L} ]/gu,"").split(" ").filter(Boolean).map(x=>x[0]).join("").slice(0,2))}</span><span><b>${esc(nomeVisto(student(st.me)))}</b><br>Studente · ${ANNI[student(st.me).anno].label}</span>${exit}`;
   $("period").textContent = st.role==="coord" && st.view==="calendario" ? "Tutti e tre gli anni · a.a. 2026/27"
     : `${st.role==="caposala" ? "" : ANNI[st.role==="coord" ? st.anno : student(st.me).anno].label + " · "}Periodo in corso: ${PERIODO}`;
   // il selettore dell'anno serve solo al coordinatore, e non nelle pagine che valgono per tutti gli anni
@@ -1862,14 +1879,14 @@ document.addEventListener("click", e => {
     case "add-hist": readForm(); if (st.editing.hist.length < MAX_STORICO) st.editing.hist.push(["Medicina Interna","H1"]); render(); break;
     case "del-hist": readForm(); st.editing.hist.splice(+act.dataset.k,1); render(); break;
     case "day": st.day = UPTO[UPTO.indexOf(st.day) + +act.dataset.step] || st.day; render(); break;
-    case "mark": A.push({sid, d:st.day, w:mine(sid)?.w?.id, in:"07:00", out:st.day===TODAY?null:"14:00", via:"manuale"}); render(); toast(`Presenza inserita a mano per ${student(sid).n}.`); break;
+    case "mark": A.push({sid, d:st.day, w:inCorso(sid)?.id, in:"07:00", out:st.day===TODAY?null:"14:00", via:"manuale"}); render(); toast(`Presenza inserita a mano per ${nomeVisto(student(sid))}.`); break;
     case "fix-out": { const a = rec(sid,st.day); a.out = "14:00"; a.via = "manuale"; render(); toast("Uscita inserita."); break; }
     case "open": st.open = st.open===sid ? null : sid; render(); break;
     case "thread": st.thread = sid; render(); break;
-    case "scan-open": $("modal").hidden = false; drawQR($("scan-qr"), qrToken(mine(st.me).w.id), 150); act.blur(); document.querySelector('[data-action="scan-do"]').focus(); break;
+    case "scan-open": $("modal").hidden = false; drawQR($("scan-qr"), qrToken(inCorso(st.me).id), 150); act.blur(); document.querySelector('[data-action="scan-do"]').focus(); break;
     case "scan-close": $("modal").hidden = true; break;
     case "scan-do": {
-      const w = mine(st.me).w, a = rec(st.me,TODAY);
+      const w = inCorso(st.me), a = rec(st.me,TODAY);
       // shortcut: orario simulato dentro il turno, così la demo funziona a qualsiasi ora; in produzione l'orario lo mette il server
       if (!a){ const t = hm(START-8+Math.floor(Math.random()*10)); A.push({sid:st.me,d:TODAY,w:w.id,in:t,out:null,via:"QR"}); toast(`Entrata registrata alle ${t} · ${w.a}`); }
       else { a.out = hm(14*60+Math.floor(Math.random()*8)); toast(`Uscita registrata alle ${a.out} · ${hours(a).toFixed(1)} ore oggi`); }
