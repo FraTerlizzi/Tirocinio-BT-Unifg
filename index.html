@@ -115,6 +115,19 @@ main{min-width:0;padding-block:22px 64px}
 .search input{flex:1;min-width:180px;padding:8px 12px;border-radius:6px;border:1px solid var(--line);background:var(--surface)}
 .dsec{display:flex;flex-direction:column;gap:8px;padding-top:14px;border-top:1px solid var(--line)}
 .dsec h3{font-size:.95rem;color:var(--brand)}
+/* Prossimi reparti: riga cliccabile e pannello fluttuante con l'elenco ordinato */
+.rep-sum{position:relative}
+.rep-toggle{border:0;background:none;padding:4px 6px;margin:0 -6px;border-radius:6px;font:inherit;color:inherit;text-align:left;cursor:pointer;line-height:1.7}
+.rep-toggle:hover{background:var(--hover)}
+.rep-toggle .more{color:var(--accent);font-weight:600;white-space:nowrap;text-decoration:underline;text-underline-offset:2px}
+.rep-pop{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:6;max-height:min(440px,62vh);overflow-y:auto;overscroll-behavior:contain;
+  background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;
+  box-shadow:0 2px 4px rgb(28 39 51 / .08),0 14px 34px rgb(28 39 51 / .18)}
+.rep-pop-h{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.rep-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.rep-list li{display:flex;gap:10px;align-items:baseline}
+.rep-list li .num{min-width:1.6em;text-align:right;font-size:.8rem}
+.rep-list li small{display:block;margin-top:1px}
 .action-card{display:flex;justify-content:space-between;align-items:center;gap:14px 24px;flex-wrap:wrap;border-top:3px solid var(--accent)}
 .action-card .state{font-family:var(--f-head);font-size:1.35rem;font-weight:700}
 .pill{display:inline-flex;padding:3px 10px;border-radius:4px;font-weight:600}
@@ -1184,18 +1197,49 @@ C.studenti = () => {
     ${st.editing ? studForm() : studDetail(st.sel, true)}
   </div>`;
 };
-// Riassunto dei reparti da fare: i 2 più adatti tra quelli mai fatti del gruppo di questo periodo, poi quanti ne mancano in tutto
-function prossimiReparti(s, missA){
-  if (!missA.length) return `<span class="muted">Nessuno: ha già fatto tutti i reparti.</span>`;
-  const top = [...new Set(WARDS.map(w=>({w, f:fit(s,w,st.W)})).filter(o=>o.f.adatto && missA.includes(o.w.a))
-    .sort((a,b)=>b.f.score-a.f.score).map(o=>o.w.a))].slice(0,2);
-  const altri = missA.length - top.length, n = x => `${x} ${x===1 ? "reparto mancante" : "reparti mancanti"}`;
-  if (!top.length) return `${n(missA.length)}, nessuno nel gruppo ${gruppo(s.anno)} di questo periodo.`;
-  return `${top.map(a=>chip(a)).join(top.length===2 && !altri ? " e " : ", ")}${altri ? ` e altri ${n(altri)}` : ""}.`;
+// Reparti mai fatti, in ordine di probabilità di prossima uscita e poi di difficoltà:
+// 1) possibili al prossimo tirocinio: reparti del gruppo di questo periodo, nell'ordine in cui li sceglierebbe l'algoritmo
+//    (III anno senza area critica: prima l'area critica; poi il punteggio: complessità adatta all'anno, ospedale nuovo, preferenze, distanza);
+// 2) più avanti: reparti dell'altro gruppo, che si apriranno dopo (gruppo B per chi oggi è nel gruppo A), dal più semplice;
+// 3) non più previsti per l'anno (gruppo A per chi è già nel gruppo B), dal più semplice.
+// Difficoltà: livello 1, 2, 3, poi i servizi (senza livello). Per ogni reparto conta la sede migliore del suo gruppo.
+function repartiDaFare(s){
+  const fatti = new Set(prima(s).map(h=>h[0])), g = gruppo(s.anno), cmp = cmpReparti(senzaAC(s)), per = new Map();
+  for (const w of WARDS){
+    if (fatti.has(w.a)) continue;
+    const o = {w, f:fit(s,w,st.W), tier: w.g===g ? 1 : g==="A" ? 2 : 3}, cur = per.get(w.a);
+    if (!cur || o.tier < cur.tier || (o.tier === cur.tier && cmp(o,cur) < 0)) per.set(w.a, o);
+  }
+  const L = [...per.values()].map(o => ({...o, a:o.w.a, citta:[...new Set(WARDS.filter(w=>w.a===o.w.a && (o.tier===1 ? w.g===g : w.g!==g)).map(w=>H[w.h].city))]}));
+  const diff = a => LIV[a] ?? 4;
+  return L.sort((x,y) => x.tier-y.tier || (x.tier===1 ? cmp(x,y) : diff(x.a)-diff(y.a) || x.a.localeCompare(y.a)));
+}
+// Riassunto cliccabile (i 2 reparti più probabili e quanti ne mancano) e pannello fluttuante con l'elenco completo
+function prossimiReparti(s){
+  const L = repartiDaFare(s), g = gruppo(s.anno);
+  if (!L.length) return `<p class="small muted">Nessuno: ha già fatto tutti i reparti.</p>`;
+  const top = L.filter(o=>o.tier===1).slice(0,2).map(o=>o.a), altri = L.length - top.length, n = x => `${x} ${x===1 ? "reparto mancante" : "reparti mancanti"}`;
+  const riga = !top.length ? `${n(L.length)}, nessuno nel gruppo ${g} di questo periodo.`
+    : `${top.map(a=>chip(a)).join(top.length===2 && !altri ? " e " : ", ")}${altri ? ` e altri ${n(altri)}` : ""}.`;
+  const titoli = {1:`Possibili al prossimo tirocinio · gruppo ${g}`,
+    2: s.anno===1 ? "Più avanti · gruppo B, dal II semestre del II anno" : "Dal II semestre · gruppo B",
+    3:`Non più previsti per il ${ANNI[s.anno].label} · gruppo A`};
+  const sez = [1,2,3].map(t => [t, L.filter(o=>o.tier===t)]).filter(([,x])=>x.length);
+  let k = 0;
+  return `<div class="rep-sum">
+    <button type="button" class="rep-toggle small" data-action="rep-pop" aria-expanded="false" aria-controls="rep-pop-${s.id}">${riga} <span class="more">Vedi tutti</span></button>
+    <div class="rep-pop" id="rep-pop-${s.id}" role="dialog" aria-label="Reparti da fare" hidden>
+      <div class="rep-pop-h"><h3>Reparti da fare · ${L.length}</h3><button type="button" class="icon-btn" data-action="rep-pop-chiudi" aria-label="Chiudi">×</button></div>
+      <p class="small muted">In ordine di probabilità: prima quelli possibili al prossimo tirocinio, come li sceglierebbe l'algoritmo; poi gli altri, dal più semplice al più complesso.</p>
+      ${sez.map(([t,x]) => `<p class="label">${titoli[t]}</p><ol class="rep-list">${x.map(o => `<li><span class="num muted">${++k}</span><span>${chip(o.a)}<small class="muted">${LIV[o.a] ? `Livello ${LIV[o.a]}` : "Servizio"} · ${esc(o.citta.join(", "))}</small></span></li>`).join("")}</ol>`).join("")}
+    </div></div>`;
+}
+function chiudiRepPop(){
+  document.querySelectorAll(".rep-pop:not([hidden])").forEach(p => { p.hidden = true; document.querySelector(`[aria-controls="${p.id}"]`)?.setAttribute("aria-expanded","false"); });
 }
 function studDetail(sid, coord){
   const s = student(sid), r = mine(sid) || {rank:"—"}, w = inCorso(sid), sm = summary(sid), o = oreAnno(s), lab = ANNI[s.anno].label;
-  const p = prima(s), missA = AREAS.filter(a=>!p.some(h=>h[0]===a)), missH = Object.keys(H).filter(h=>!p.some(x=>x[1]===h));
+  const p = prima(s), missH = Object.keys(H).filter(h=>!p.some(x=>x[1]===h));
   // Scheda divisa in sezioni con un titolo ciascuna: requisiti, tirocinio attuale, dati, percorso, ore
   return `<div class="card detail">
     <div class="card-h" style="margin:0;align-items:flex-start"><div><h2>${esc(nomeVisto(s))}</h2><p class="muted num small">${esc(s.m||"matricola —")} · ${lab}</p></div>
@@ -1220,7 +1264,7 @@ function studDetail(sid, coord){
     <div class="dsec"><h3>Percorso</h3>
       <dl class="kv"><dt>Esperienze nel triennio</dt><dd class="num">${esperienze(s)}</dd><dt>Livelli svolti</dt><dd class="num">${livelli(s)}</dd></dl>
       ${p.length ? `<ol class="timeline" style="margin-top:6px">${p.map(([a,h],i)=>`<li><span>${chip(a)}<br><small class="muted">tirocinio ${i+1} · ${H[h]?.n || "ospedale non indicato"}</small></span></li>`).join("")}</ol>` : `<p class="small muted">${s.anno===1 ? "I anno: si parte da zero, nessun tirocinio precedente." : "Nessun tirocinio precedente registrato."}</p>`}
-      <p class="label">Prossimi reparti possibili</p><p class="small">${prossimiReparti(s, missA)}</p>
+      <p class="label">Prossimi reparti possibili</p>${prossimiReparti(s)}
       <p class="label">Ospedali mai frequentati</p><div class="chips">${missH.map(h=>`<span class="chip">${H[h].n}</span>`).join("")||'<span class="muted">Nessuno</span>'}</div>
     </div>
     <div class="dsec"><h3>Ore</h3>
@@ -1832,6 +1876,7 @@ function render(){
 
 // ================= Eventi =================
 document.addEventListener("click", e => {
+  if (!e.target.closest(".rep-pop, [data-action='rep-pop']")) chiudiRepPop();   // clic fuori dal pannello dei reparti: si chiude
   const go = e.target.closest("[data-go]"), act = e.target.closest("[data-action]");
   if (go){ st.view = go.dataset.go; st.guide = false; render(); scrollTo({top:0}); return; }
   if (!act) return;
@@ -1883,6 +1928,8 @@ document.addEventListener("click", e => {
       registraAssegnati(assignment());   // il reparto entra nello storico di ogni studente
       render(); toast("Assegnazione pubblicata: gli studenti ricevono una notifica (simulazione)."); break;
     }
+    case "rep-pop": { const p = $(act.getAttribute("aria-controls")), apri = p.hidden; chiudiRepPop(); p.hidden = !apri; act.setAttribute("aria-expanded", apri); if (apri){ p.scrollIntoView({block:"nearest", behavior:"smooth"}); p.querySelector(".icon-btn").focus({preventScroll:true}); } break; }
+    case "rep-pop-chiudi": chiudiRepPop(); document.querySelector("[data-action='rep-pop']")?.focus(); break;
     case "sel-stud": st.sel = sid; st.editing = null; render(); break;
     case "edit-stud": { const s = student(sid); st.view = "studenti"; st.sel = s.id; st.editing = {id:s.id,n:s.n,m:s.m,media:s.media,com:s.com,anno:s.anno,ore:s.ore||"",hist:prima(s).map(h=>[...h])}; render(); if (act.dataset.from) scrollTo({top:0}); break; }
     case "new-stud": st.editing = {id:null,n:"",m:"",media:"",com:"",anno:st.anno,ore:"",hist:[]}; render(); $("f-n").focus(); break;
@@ -1908,6 +1955,7 @@ document.addEventListener("click", e => {
 });
 document.addEventListener("keydown", e => {
   if (e.key==="Escape" && !$("modal").hidden) $("modal").hidden = true;
+  if (e.key==="Escape" && document.querySelector(".rep-pop:not([hidden])")){ chiudiRepPop(); document.querySelector("[data-action='rep-pop']")?.focus(); }
   if (e.key==="Enter" && e.target.matches("tr[data-action]")) e.target.click();
 });
 document.addEventListener("input", e => { if (e.target.id==="q-stud"){ st.q = e.target.value; render(); } });
