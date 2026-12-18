@@ -116,6 +116,23 @@ Senza Brevo i codici arrivano solo ai membri del team Supabase, al massimo 2 all
 
 Le ore si sommano alle timbrature nel monte ore. Si correggono anche una per una da **Studenti › Modifica dati**.
 
+## 8. QR monouso, presenze e Incarichi di Funzione
+1. **SQL Editor › New query**: incolla [`supabase/07_qr_monouso.sql`](../supabase/07_qr_monouso.sql), **dopo gli script da 01 a 06**, e premi **Run**. Si può rieseguire senza danni. Se in futuro riesegui 01, 03 o 05, riesegui anche questo.
+2. Lo script crea:
+   - il ruolo **incaricato** (Incarico di Funzione Amministrativa), legato a un solo reparto;
+   - la tabella **qr_codici**: un codice casuale per reparto, valido per una sola timbratura e al massimo 3 ore. Gli studenti non possono leggerla;
+   - la tabella **presenze**: una riga per studente e giorno, con entrata e uscita all'orario del server;
+   - le funzioni **codice_qr** (il codice da mostrare sullo schermo), **timbra** (controlla il codice, lo brucia e registra entrata o uscita in un colpo solo) e **correggi_presenza** ("Segna presente" e "Inserisci uscita" del coordinatore);
+   - l'aggiornamento in tempo reale dello schermo del reparto (Supabase Realtime). Se Realtime non è attivo il portale controlla da solo ogni 3 secondi.
+3. **Profili degli Incarichi di Funzione**: nella sezione 8 dello script togli i `--` davanti alle righe `insert`, metti mail (tutta in minuscolo), cognome, nome e il **reparto** nella forma `ospedale:reparto`, con il nome scritto come nel portale. Esempi: `H1:Medicina Interna`, `H2:Cardiologia`, `H3:Pronto Soccorso e Medicina d''Urgenza` (l'apostrofo si scrive doppio). H1 Barletta, H2 Andria, H3 Bisceglie, H4 Trani, H5 Canosa, H6 altre strutture di Bisceglie. Premi **Run**. Le mail vere non vanno salvate nel repository.
+4. L'Incarico di Funzione entra dal sito con la sua mail e il codice e vede solo il QR del suo reparto. Il QR va mostrato agli studenti all'arrivo e all'uscita.
+
+**Prova consigliata** (con una mail @unifg.it di prova iscritta come studente e un profilo incaricato):
+1. Apri il QR del reparto (come incaricato, o come coordinatore da **Presenze › QR e come funziona**).
+2. Dal telefono dello studente inquadra il QR: si apre il portale, e dopo l'accesso compare "Entrata registrata alle …". Sullo schermo il codice cambia subito e sotto compare il nome.
+3. Inquadra di nuovo lo **stesso** codice da un altro account studente: il portale risponde che è già stato usato e chiede di inquadrare quello nuovo.
+4. Almeno 10 minuti dopo, inquadra il codice nuovo con il primo studente: "Uscita registrata". Le ore compaiono nel monte ore.
+
 ## Cosa NON c'è ancora (fase successiva)
-In questa fase sono **reali** l'accesso, l'elenco degli studenti, i tirocini svolti e le ore già svolte. Requisiti, assegnazioni, presenze e messaggi restano per ora nella pagina e si azzerano ricaricando: verranno spostati nel database nella fase successiva.
-L'accesso dell'Incarico di Funzione Amministrativa è ancora dimostrativo.
+In questa fase sono **reali** l'accesso, l'elenco degli studenti, i tirocini svolti, le ore già svolte e, con lo script 07, presenze e timbrature con il QR. Requisiti, assegnazioni e messaggi restano per ora nella pagina e si azzerano ricaricando: verranno spostati nel database nella fase successiva.
+Il database non conosce ancora l'assegnazione dei reparti: accetta la timbratura con il QR di qualsiasi reparto e la registra con quel reparto. Nel registro del coordinatore le timbrature in un reparto diverso da quello assegnato sono segnate **altro reparto**.

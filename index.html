@@ -339,6 +339,9 @@ td select,.field input,.field select,.field textarea{padding:8px 10px;border-rad
 .modal .card{width:min(380px,100%);display:flex;flex-direction:column;gap:14px;align-items:center;text-align:center}
 .cam{background:var(--cam);border-radius:10px;width:100%;aspect-ratio:1;display:grid;place-items:center;position:relative;overflow:hidden}
 .cam::before{content:"";position:absolute;inset:14%;border:3px solid rgb(255 255 255 / .85);border-radius:12px;clip-path:polygon(0 0,30% 0,30% 6%,6% 6%,6% 30%,0 30%,0 70%,6% 70%,6% 94%,30% 94%,30% 100%,70% 100%,70% 94%,94% 94%,94% 70%,100% 70%,100% 30%,94% 30%,94% 6%,70% 6%,70% 0,100% 0,100% 100%,0 100%)}
+.cam video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cam::before,.cam .line{z-index:1}
+.qr-msg{width:200px;line-height:1.4;padding:20px 8px;text-align:center}
 .cam .line{position:absolute;left:16%;right:16%;height:2px;background:#8FB3DB;animation:sweep 2s ease-in-out infinite alternate}
 @keyframes sweep{from{top:18%}to{top:80%}}
 .toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--surface);padding:11px 18px;border-radius:6px;font-size:.94rem;z-index:30;max-width:calc(100% - 32px);box-shadow:var(--shadow)}
@@ -390,12 +393,7 @@ td select,.field input,.field select,.field textarea{padding:8px 10px;border-rad
 </div></main>
 
 <div class="modal" id="modal" hidden>
-  <div class="card" role="dialog" aria-modal="true" aria-labelledby="scan-title">
-    <h2 id="scan-title">Scansiona il QR del reparto</h2>
-    <div class="cam"><div class="qrbox" id="scan-qr"></div><div class="line"></div></div>
-    <p class="muted small">Nella versione reale si apre la fotocamera del telefono. Qui la scansione è simulata.</p>
-    <div class="btn-row"><button class="btn" data-action="scan-do">Simula scansione</button><button class="btn ghost" data-action="scan-close">Annulla</button></div>
-  </div>
+  <div class="card" role="dialog" aria-modal="true" aria-labelledby="scan-title"></div>
 </div>
 <div class="toast" id="toast" role="status" hidden></div>
 
@@ -484,7 +482,8 @@ const prefName = p => H[p] ? `${H[p].n} (qualsiasi reparto)` : wardName(WARDS.fi
 const DEFAULT = {pref:20, media:true};
 
 // Calendario del periodo (lun-ven). Data "di oggi" fissa per la demo: il periodo parte oggi, registro presenze pulito.
-const TODAY = "2026-11-24";
+const OGGI_DEMO = "2026-11-24";
+let TODAY = OGGI_DEMO;
 const DAYS = []; for (let d=new Date(TODAY+"T00:00:00Z"); d<=new Date(Date.UTC(2026,11,23)); d.setUTCDate(d.getUTCDate()+1)) { const g=d.getUTCDay(); if (g && g<6) DAYS.push(d.toISOString().slice(0,10)); }
 
 // Calendario a.a. 2026/27: periodi di tirocinio per anno e sessioni d'esame.
@@ -507,7 +506,15 @@ function controlliPeriodo(p){
     ...SESSIONI.filter(e=>e.dal && e.al && siSovrappone(p,e)).map(e=>`Durante la ${e.nome.toLowerCase()}`),
     PERIODI.some(q=>q!==p && q.anno===p.anno && q.dal && q.al && siSovrappone(p,q)) && "Si sovrappone a un altro periodo dello stesso anno"].filter(Boolean);
 }
-const UPTO = DAYS.filter(d=>d<=TODAY), PAST = DAYS.filter(d=>d<TODAY);
+let UPTO = DAYS.filter(d=>d<=TODAY), PAST = DAYS.filter(d=>d<TODAY);
+// Con l'accesso reale "oggi" è la data vera (fuso di Roma). Registro e assenze partono dal primo giorno con timbrature
+// nel database: i giorni prima che il QR fosse in uso non contano come assenze.
+function impostaOggi(oggi, inizio=DAYS[0]){
+  TODAY = oggi;
+  UPTO = [...new Set([...DAYS.filter(d => d >= inizio && d <= TODAY), TODAY])].sort();
+  PAST = DAYS.filter(d => d >= inizio && d < TODAY);
+  st.day = TODAY;
+}
 const ORE_TARGET = DAYS.length*7, START = 7*60, TOLL = 10; // turno 07:00-14:00, ritardo oltre 10 minuti
 const fmtDay = (iso,o={weekday:"short",day:"numeric",month:"short"}) => new Date(iso+"T12:00:00Z").toLocaleDateString("it-IT",{...o,timeZone:"UTC"});
 const PERIODO = `${fmtDay(DAYS[0],{day:"numeric",month:"short"})} – ${fmtDay(DAYS.at(-1),{day:"numeric",month:"short",year:"numeric"})}`;
@@ -621,7 +628,7 @@ const rec = (sid,d) => A.find(a=>a.sid===sid&&a.d===d);
 const hours = a => a && a.out ? (tm(a.out)-tm(a.in))/60 : 0;
 const isLate = a => !!a && tm(a.in) > START+TOLL;
 function status(a,d){
-  if (!a) return d<=TODAY ? ["Assente","bad"] : ["—",""];
+  if (!a) return d===TODAY || PAST.includes(d) ? ["Assente","bad"] : ["—",""];   // con l'accesso reale non contano i giorni prima del QR
   if (!a.out) return d===TODAY ? ["In reparto","good"] : ["Uscita mancante","bad"];
   return isLate(a) ? ["Ritardo","bad"] : ["Presente","ok"];
 }
@@ -651,11 +658,205 @@ function reasons(f){
   ].join("");
 }
 let tt; function toast(t){ const el=$("toast"); el.textContent=t; el.hidden=false; clearTimeout(tt); tt=setTimeout(()=>el.hidden=true,3200); }
-const qrToken = w => `GT-${w}-${TODAY.replaceAll("-","")}-${Math.floor(Date.now()/30000).toString(36).toUpperCase()}`;
 function drawQR(el,text,size){
   if (!el) return; el.innerHTML = "";
   if (window.QRCode) new QRCode(el,{text,width:size,height:size,colorDark:"#1D2A2E",colorLight:"#FFFFFF",correctLevel:QRCode.CorrectLevel.M});
   else el.innerHTML = `<span class="token">${esc(text)}</span>`;
+}
+
+// ================= QR monouso =================
+// Ogni codice vale per UNA timbratura (entrata o uscita): appena uno studente lo usa è bruciato e lo schermo del reparto mostra il nuovo.
+// Con l'accesso reale codici e timbrature li gestisce il database (supabase/07_qr_monouso.sql, funzioni codice_qr e timbra):
+// controllo e consumo del codice in una sola transazione, orario del server. In demo la stessa logica è simulata qui, in memoria.
+const QR_SCADENZA = 3*3600e3, QR_MARGINE = 10*60e3;   // un codice non usato scade dopo 3 ore; 10 minuti prima lo schermo ne prende uno nuovo
+const codiceRep = w => w ? `${w.h}:${w.a}` : null;       // nel database il reparto è "ospedale:reparto", es. H2:Cardiologia
+const wardDaCodice = c => WARDS.find(w => codiceRep(w) === c);
+const nuovoUuid = () => crypto.randomUUID?.() ?? [...crypto.getRandomValues(new Uint8Array(16))].map((b,i) => (i===6 ? b&15|64 : i===8 ? b&63|128 : b).toString(16).padStart(2,"0")).join("").replace(/^(.{8})(.{4})(.{4})(.{4})/, "$1-$2-$3-$4-");
+// Il QR contiene il link al portale: inquadrato con la fotocamera del telefono apre la pagina e registra la timbratura
+const linkQR = tok => `${location.origin}${location.pathname}?qr=${tok}`;
+// Dal testo letto (link del portale o codice nudo) al codice; null se non è un QR delle timbrature
+const tokenDa = t => String(t ?? "").trim().match(/(?:[?&]qr=|^)([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:$|[&#])/i)?.[1].toLowerCase() ?? null;
+const oraRoma = t => new Date(t).toLocaleTimeString("it-IT", {timeZone:"Europe/Rome", hour:"2-digit", minute:"2-digit"});
+const oggiRoma = () => new Date().toLocaleDateString("sv-SE", {timeZone:"Europe/Rome"});
+const shortTok = t => t ? `Codice ${t.slice(0,4).toUpperCase()}·${t.slice(4,8).toUpperCase()}` : "";
+
+// --- Demo: codici in memoria, stesse regole del database ---
+const QR_DEMO = new Map(), QR_ATTIVO = {};   // codice → {token, w, scade, usato, sid, azione, ora, nome}; reparto → codice attivo
+function codiceDemo(w){
+  let c = QR_DEMO.get(QR_ATTIVO[w]);
+  if (!c || c.usato || c.scade - Date.now() < QR_MARGINE){
+    if (c && !c.usato) c.scade = Date.now();   // un solo codice valido per reparto
+    c = {token:nuovoUuid(), w, scade:Date.now()+QR_SCADENZA, usato:null};
+    QR_DEMO.set(c.token, c); QR_ATTIVO[w] = c.token;
+  }
+  return c;
+}
+const ultimoDemo = w => [...QR_DEMO.values()].filter(c => c.w===w && c.usato).sort((a,b) => b.usato-a.usato)[0];
+function timbraDemo(token, sid){
+  const c = QR_DEMO.get(token), no = (errore, messaggio) => ({ok:false, errore, messaggio});
+  if (!c) return no("non_valido", "Questo QR non è un codice di timbratura valido. Scansiona il codice mostrato all'ingresso del reparto.");
+  if (c.usato) return c.sid===sid ? {ok:true, ripetuta:true, azione:c.azione, ora:c.ora, reparto:c.w, messaggio:`Timbratura già registrata alle ${c.ora}.`}
+    : no("gia_usato", "Questo codice è appena stato usato da un altro studente. Scansiona il nuovo codice sullo schermo del reparto.");
+  if (c.scade <= Date.now()) return no("scaduto", "Questo codice è scaduto. Scansiona il codice mostrato ora sullo schermo del reparto.");
+  const a = rec(sid, TODAY);
+  let azione, ora;
+  // shortcut: in demo l'orario è simulato dentro il turno, così funziona a qualsiasi ora; con l'accesso reale lo mette il server
+  if (!a){ ora = hm(START-8+Math.floor(Math.random()*10)); A.push({sid, d:TODAY, w:c.w, in:ora, out:null, via:"QR"}); azione = "entrata"; }
+  else if (a.out) return no("turno_chiuso", `Oggi hai già registrato entrata (${a.in}) e uscita (${a.out}). Per correggere scrivi al coordinatore.`);
+  else if (a.w !== c.w) return no("altro_reparto", "Oggi sei entrato in un altro reparto: l'uscita va timbrata con il QR dello stesso reparto.");
+  else { ora = hm(14*60+Math.floor(Math.random()*8)); a.out = ora; azione = "uscita"; }
+  Object.assign(c, {usato:Date.now(), sid, azione, ora, nome:nomeVisto(student(sid))});
+  return {ok:true, azione, ora, reparto:c.w, messaggio:`${azione==="entrata" ? "Entrata" : "Uscita"} registrata alle ${ora}.`};
+}
+
+// --- Schermo del reparto (Incarico di Funzione; anche il coordinatore in Presenze › QR) ---
+// Si accorge subito che il codice è stato usato: Supabase Realtime, e se non è attivo un controllo ogni 3 secondi.
+const QRS = {w:null, token:null, scade:0, ultimo:null, errore:null, attesa:false, ch:null, rt:false, poll:0};
+async function aggiornaQR(){
+  const w = st.qrWard;
+  if (!st.real){
+    const c = codiceDemo(w), u = ultimoDemo(w);
+    Object.assign(QRS, {w, token:c.token, scade:c.scade, errore:null, ultimo: u ? {nome:u.nome, azione:u.azione, ora:u.ora} : null});
+    return disegnaQR();
+  }
+  if (QRS.attesa) return;
+  QRS.attesa = true;
+  try {
+    const { data, error } = await sb.rpc("codice_qr", { p_reparto: codiceRep(WARDS.find(x=>x.id===w)) });
+    if (w !== st.qrWard) return;
+    if (error) Object.assign(QRS, {w, token:null, ultimo:null, errore: error.code==="PGRST202"
+      ? "I QR monouso non sono ancora attivi: va eseguito supabase/07_qr_monouso.sql." : error.message});
+    else Object.assign(QRS, {w, token:data.token, scade:Date.parse(data.scade_il), ultimo:data.ultimo || (QRS.w===w ? QRS.ultimo : null), errore:null});
+  } catch { Object.assign(QRS, {w, token:null, errore:"Connessione assente: il codice torna appena la rete funziona."}); }
+  finally { QRS.attesa = false; QRS.poll = Date.now(); disegnaQR(); }
+}
+function disegnaQR(){
+  const box = $("qr-big"); if (!box) return;
+  const mio = QRS.w === st.qrWard, chiave = mio ? QRS.token || "err:" + QRS.errore : "";
+  if (box.dataset.tok !== chiave){
+    box.dataset.tok = chiave;
+    if (mio && QRS.token) drawQR(box, linkQR(QRS.token), +box.dataset.size || 168);
+    else box.innerHTML = `<p class="small muted qr-msg">${esc(mio && QRS.errore || "Preparo il codice…")}</p>`;
+  }
+  if ($("qr-token")) $("qr-token").textContent = mio ? shortTok(QRS.token) : "";
+  const u = mio && QRS.ultimo;
+  if ($("qr-ultimo")) $("qr-ultimo").innerHTML = u ? `Ultima timbratura: <b>${esc(u.nome || "studente")}</b>, ${esc(u.azione)} alle ${esc(u.ora)}` : "Nessuna timbratura recente.";
+}
+// Codice appena usato: nuovo codice subito; la tabella di oggi si aggiorna senza uscire dallo schermo intero
+function qrUsato(n){
+  QRS.ultimo = {nome:n.usato_nome, azione:n.azione, ora:oraRoma(n.usato_il)};
+  QRS.token = null; disegnaQR(); aggiornaQR();
+  if (st.role==="caposala") caricaPresenze().then(() => { if (!document.fullscreenElement && st.view==="qr") render(); });
+}
+function avviaRealtime(){
+  if (!st.real || !sb || QRS.ch) return;
+  QRS.ch = sb.channel("qr-schermo")
+    .on("postgres_changes", {event:"UPDATE", schema:"public", table:"qr_codici"}, ({new:n}) => { if (n?.token && n.token===QRS.token && n.usato_il) qrUsato(n); })
+    .subscribe(stato => { QRS.rt = stato === "SUBSCRIBED"; });
+}
+function fermaRealtime(){ if (QRS.ch){ try { sb?.removeChannel(QRS.ch)?.catch?.(() => {}); } catch {} QRS.ch = null; QRS.rt = false; } }
+async function controllaQR(){
+  const tok = QRS.token; QRS.poll = Date.now();
+  const { data } = await sb.from("qr_codici").select("usato_il,usato_nome,azione").eq("token", tok).maybeSingle();
+  if (tok === QRS.token && data?.usato_il) qrUsato(data);
+}
+// Ogni secondo, solo mentre il QR è sullo schermo
+setInterval(() => {
+  if (!st.role || !$("qr-big")){ fermaRealtime(); return; }
+  if (QRS.w !== st.qrWard) return void aggiornaQR();
+  if (!st.real){ const c = QR_DEMO.get(QRS.token); if (!c || c.usato || c.scade - Date.now() < QR_MARGINE) aggiornaQR(); return; }
+  avviaRealtime();
+  if (!QRS.token){ if (!QRS.errore || Date.now() - QRS.poll > 10000) aggiornaQR(); return; }   // dopo un errore riprova ogni 10 secondi
+  if (QRS.scade - Date.now() < QR_MARGINE) return void aggiornaQR();
+  if (Date.now() - QRS.poll > (QRS.rt ? 20000 : 3000)) controllaQR().catch(() => {});
+}, 1000);
+
+// --- Scansione dello studente ---
+// Demo: scansione simulata del codice attuale del suo reparto. Accesso reale: fotocamera nella pagina (jsQR, caricato solo qui)
+// oppure fotocamera del telefono, che apre il portale con ?qr=<codice>.
+let camStream = null, camRaf = 0, jsQRp = null;
+const caricaJsQR = () => window.jsQR ? Promise.resolve() : jsQRp ||= new Promise((ok, ko) => {
+  const s = document.createElement("script"); s.src = "https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js";
+  s.onload = ok; s.onerror = () => { jsQRp = null; ko(new Error("jsQR")); }; document.head.append(s);
+});
+function scanHTML(s){
+  const errore = s.fase === "errore", btn = (a, t, c="btn") => `<button class="${c}" data-action="${a}">${t}</button>`;
+  return `<h2 id="scan-title">${errore ? "Timbratura non registrata" : s.fase==="invio" ? "Registro la timbratura…" : "Scansiona il QR del reparto"}</h2>
+    ${errore ? `<p class="err" role="alert">${esc(s.msg)}</p>` : s.fase==="invio" ? `<p class="muted small">Un attimo: il controllo lo fa il server.</p>`
+      : `<div class="cam">${s.fase==="sim" ? `<div class="qrbox" id="scan-qr"></div>` : `<video id="scan-video" playsinline muted></video>`}<div class="line"></div></div>
+         <p class="muted small" id="scan-help">${s.fase==="sim" ? "Nella versione reale si apre la fotocamera del telefono. Qui la scansione è simulata: ogni codice vale una sola volta." : "Inquadra il QR mostrato all'ingresso del reparto."}</p>`}
+    <div class="btn-row">${s.fase==="sim" ? btn("scan-do","Simula scansione") : errore ? btn("scan-open","Scansiona di nuovo") : ""}${s.fase==="invio" ? "" : btn("scan-close", errore ? "Chiudi" : "Annulla", "btn ghost")}</div>`;
+}
+function apriScan(fase, extra={}){
+  fermaCamera();
+  st.scan = {fase, ...extra};
+  const m = $("modal"); m.querySelector(".card").innerHTML = scanHTML(st.scan); m.hidden = false;
+  if (fase==="sim") drawQR($("scan-qr"), linkQR(st.scan.tok), 150);
+  if (fase==="cam") avviaCamera();
+  m.querySelector(".btn")?.focus();
+}
+function chiudiScan(){ fermaCamera(); $("modal").hidden = true; st.scan = null; }
+async function avviaCamera(){
+  const help = () => $("scan-help");
+  try {
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error("fotocamera");
+    const [stream] = await Promise.all([navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"}, audio:false}), caricaJsQR()]);
+    const v = $("scan-video");
+    if (st.scan?.fase !== "cam" || !v){ stream.getTracks().forEach(t => t.stop()); return; }   // finestra chiusa nel frattempo
+    camStream = stream; v.srcObject = stream; await v.play();
+    const c = document.createElement("canvas"), ctx = c.getContext("2d", {willReadFrequently:true});
+    const giro = () => {
+      if (!camStream) return;
+      if (v.readyState >= 2 && v.videoWidth){
+        const k = Math.min(1, 640 / Math.max(v.videoWidth, v.videoHeight));
+        c.width = v.videoWidth*k | 0; c.height = v.videoHeight*k | 0;
+        ctx.drawImage(v, 0, 0, c.width, c.height);
+        const r = jsQR(ctx.getImageData(0, 0, c.width, c.height).data, c.width, c.height, {inversionAttempts:"dontInvert"});
+        const tok = r && tokenDa(r.data);
+        if (tok) return void timbraReale(tok);
+        if (r && help()) help().textContent = "Questo non è il QR delle timbrature: inquadra il QR mostrato all'ingresso del reparto.";
+      }
+      camRaf = requestAnimationFrame(giro);
+    };
+    giro();
+  } catch {
+    fermaCamera();
+    if (st.scan?.fase === "cam" && help()) help().innerHTML = "Non riesco ad aprire la fotocamera qui. Chiudi e inquadra il QR con l'app <b>Fotocamera</b> del telefono: si apre il portale e la timbratura si registra da sola.";
+  }
+}
+function fermaCamera(){
+  cancelAnimationFrame(camRaf);
+  camStream?.getTracks().forEach(t => t.stop()); camStream = null;
+  const v = $("scan-video"); if (v) v.srcObject = null;
+}
+// Timbratura vera: il server controlla e brucia il codice, decide entrata o uscita e mette l'orario
+async function timbraReale(tok){
+  apriScan("invio");
+  let r;
+  try {
+    const { data, error } = await sb.rpc("timbra", { p_token: tok });
+    r = !error ? data : {ok:false, messaggio: error.code==="PGRST202"
+      ? "Le timbrature con il QR non sono ancora attive. Avvisa il coordinatore." : "La timbratura non è stata registrata. Riprova."};
+  } catch { r = {ok:false, messaggio:"Connessione assente: la timbratura non è stata registrata. Riprova appena c'è campo."}; }
+  if (!r?.ok) return apriScan("errore", {msg:r?.messaggio || "La timbratura non è stata registrata. Riprova."});
+  chiudiScan();
+  await caricaPresenze(); impostaOggi(oggiRoma(), inizioRegistro()); render();
+  const w = wardDaCodice(r.reparto);
+  toast(`${r.messaggio.replace(/\.$/, "")}${w ? " · " + w.a : ""}`);
+}
+// QR inquadrato con la fotocamera del telefono: il link apre il portale con ?qr=<codice>.
+// Il codice resta in attesa (al massimo 15 minuti) finché lo studente non è entrato con la sua mail.
+let qrPendente = tokenDa(location.href);
+try {
+  if (qrPendente){ sessionStorage.setItem("qrPendente", JSON.stringify({t:qrPendente, at:Date.now()})); history.replaceState(null, "", location.pathname); }
+  else { const p = JSON.parse(sessionStorage.getItem("qrPendente") || "null"); if (p && Date.now() - p.at < 15*60e3) qrPendente = p.t; else sessionStorage.removeItem("qrPendente"); }
+} catch {}
+function usaQrPendente(){
+  if (!qrPendente) return;
+  const t = qrPendente; qrPendente = null;
+  try { sessionStorage.removeItem("qrPendente"); } catch {}
+  if (st.role==="stud") timbraReale(t);
+  else toast("Questo QR serve agli studenti per timbrare: con il tuo profilo non registra niente.");
 }
 const unread = () => st.role==="coord" ? M.filter(m=>m.from==="s"&&!m.readC).length : M.filter(m=>m.sid===st.me&&m.from==="c"&&!m.readS).length;
 
@@ -1402,19 +1603,19 @@ C.presenze = () => {
   if (tab==="reg") return tabs + registro();
   if (tab==="rie") return tabs + riepilogo();
   return tabs + `<div class="grid2">
-    <div class="card"><div class="card-h"><h2>QR del giorno</h2>
+    <div class="card"><div class="card-h"><h2>QR del reparto</h2>
       <select id="qr-ward" aria-label="Reparto" style="padding:6px 8px;border-radius:7px;border:1px solid var(--line);background:var(--surface);max-width:100%">${WARDS.map(w=>`<option value="${w.id}" ${w.id===st.qrWard?"selected":""}>${esc(wardName(w))}</option>`).join("")}</select></div>
       <div class="qr-wrap"><div class="qrbox" id="qr-big"></div>
         <div style="display:flex;flex-direction:column;gap:8px;min-width:0;flex:1">
-          <p class="small">Da mostrare su un tablet all'ingresso del reparto. Il codice cambia ogni 30 secondi: una foto girata su WhatsApp non funziona.</p>
-          <p class="small muted">Si rinnova tra <b class="num" id="qr-count">30</b> s</p>
+          <p class="small">Lo mostra all'ingresso l'Incarico di Funzione Amministrativa dal suo profilo. <b>Ogni codice vale per una sola timbratura</b>: appena uno studente lo usa, qui compare quello nuovo.</p>
+          <p class="small muted" id="qr-ultimo" aria-live="polite"></p>
           <span class="token" id="qr-token"></span>
         </div></div>
     </div>
     <div class="card"><h2 style="margin-bottom:14px">Come funziona la presenza</h2><ol class="steps">
-      <li><span><b>Arrivo in reparto</b>L'Incarico di Funzione Amministrativa mostra all'ingresso il QR del reparto dal suo profilo; lo studente lo scansiona dal suo portale.</span></li>
-      <li><span><b>Controlli automatici</b>Il codice deve essere valido, del reparto assegnato a quello studente e scansionato vicino all'ospedale.</span></li>
-      <li><span><b>Entrata e uscita</b>La prima scansione del giorno registra l'entrata, la seconda l'uscita. Le ore si calcolano da sole.</span></li>
+      <li><span><b>Arrivo in reparto</b>L'Incarico di Funzione Amministrativa mostra all'ingresso il QR del reparto dal suo profilo; lo studente lo inquadra con la fotocamera del telefono o dal portale.</span></li>
+      <li><span><b>Un codice, una timbratura</b>Il database controlla il codice e lo brucia nello stesso momento in cui registra la timbratura, con l'orario del server: l'ora del telefono non conta. Se due studenti scansionano insieme, al secondo il portale chiede di inquadrare il codice nuovo. Un codice mai usato scade dopo 3 ore.</span></li>
+      <li><span><b>Entrata e uscita</b>Le decide il sistema: la prima scansione del giorno è l'entrata, la successiva l'uscita (nello stesso reparto, almeno 10 minuti dopo). Le ore si calcolano da sole.</span></li>
       <li><span><b>Verifica</b>Il coordinatore vede tutto qui per nome. Ritardi e uscite mancanti vengono segnalati e si correggono a mano.</span></li>
     </ol></div>
   </div>`;
@@ -1430,7 +1631,7 @@ C.presenze = () => {
       return `<tr><td>${chi(r.s)}</td>
       <td class="small">${w?esc(w.a):"—"}</td>
       <td class="num">${a?a.in:"—"}</td><td class="num">${a?.out||"—"}</td><td class="num">${a?.out?hours(a).toFixed(1):"—"}</td>
-      <td><div class="chips"><span class="chip ${c}">${l}</span>${a?.via==="manuale"?'<span class="chip">manuale</span>':""}</div></td>
+      <td><div class="chips"><span class="chip ${c}">${l}</span>${a?.via==="manuale"?'<span class="chip">manuale</span>':""}${a?.w && inCorso(r.s.id)?.id && a.w!==inCorso(r.s.id).id?'<span class="chip bad" title="Timbratura con il QR di un reparto diverso da quello assegnato">altro reparto</span>':""}</div></td>
       <td>${!a?`<button class="btn ghost sm" data-action="mark" data-sid="${r.s.id}">Segna presente</button>`:(!a.out&&d<TODAY?`<button class="btn ghost sm" data-action="fix-out" data-sid="${r.s.id}">Inserisci uscita 14:00</button>`:"")}</td></tr>`}).join("")}
     </tbody></table></div>
   </div>`; }
@@ -1502,7 +1703,7 @@ const P = {};
 function calendar(sid){
   const lead = (new Date(DAYS[0]+"T12:00:00Z").getUTCDay()+6)%7;
   return `<div class="cal">${["L","M","M","G","V"].map(x=>`<span>${x}</span>`).join("")}${"<i></i>".repeat(lead)}
-    ${DAYS.map(d=>{const a=rec(sid,d), c = d>TODAY?"":!a?(d<TODAY?"a":""):isLate(a)?"l":"p";
+    ${DAYS.map(d=>{const a=rec(sid,d), c = d>TODAY?"":!a?(PAST.includes(d)?"a":""):isLate(a)?"l":"p";
       return `<i class="${c} ${d===TODAY?"t":""}" title="${fmtDay(d)}: ${d>TODAY?"da svolgere":status(a,d)[0]}">${+d.slice(8)}</i>`}).join("")}</div>
     <div class="legend"><span><i style="background:var(--light-soft)"></i>Presente</span><span><i style="background:var(--warn-soft)"></i>Ritardo</span><span><i style="background:var(--heavy-soft)"></i>Assente</span><span><i style="background:var(--bg);outline:2px solid var(--accent);outline-offset:-2px"></i>Oggi</span></div>`;
 }
@@ -1583,8 +1784,8 @@ P.presenze = () => {
       <p class="label">Oggi · ${fmtDay(TODAY,{weekday:"long",day:"numeric",month:"long"})}</p>
       <p class="state">${!a?"Entrata non registrata":!a.out?`In reparto dalle ${a.in}`:`Turno completato · ${hours(a).toFixed(1)} h`}</p>
       <p class="muted small">${w?`${esc(wardName(w))} · turno 07:00–14:00`:"Nessun reparto assegnato"}</p>
-      <button class="btn big" data-action="scan-open" ${!w?.id||a?.out?"disabled":""}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${I.qr}</svg>${!a?"Scansiona QR di entrata":!a.out?"Scansiona QR di uscita":"Turno completato"}</button>
-      <p class="muted small">Il QR è esposto all'ingresso del reparto e cambia ogni 30 secondi.</p>
+      <button class="btn big" data-action="scan-open" ${(!st.real&&!w?.id)||a?.out?"disabled":""}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${I.qr}</svg>${!a?"Scansiona QR di entrata":!a.out?"Scansiona QR di uscita":"Turno completato"}</button>
+      <p class="muted small">Il QR è mostrato all'ingresso del reparto: puoi inquadrarlo anche con la fotocamera del telefono. Ogni codice vale per una sola timbratura.</p>
     </div>
     <div class="card"><div class="card-h"><h2>Ore di tirocinio</h2><span class="num score">${Math.round(sm.ore)} / ${ORE_TARGET} h</span></div>
       <div class="bar wide"><i style="width:${Math.min(100,sm.ore/ORE_TARGET*100)}%"></i></div>
@@ -1599,30 +1800,35 @@ P.presenze = () => {
 P.messaggi = () => { M.filter(m=>m.sid===st.me&&m.from==="c").forEach(m=>m.readS=true); return `<div class="card" style="max-width:760px">${chatBox(st.me,"s")}</div>`; };
 
 // ================= Vista Incarico di Funzione Amministrativa (ruolo interno: caposala) =================
-// L'Incarico di Funzione Amministrativa mostra all'ingresso il QR del suo reparto (cambia ogni 30 s); lo studente lo scansiona dal suo portale.
+// L'Incarico di Funzione Amministrativa mostra all'ingresso il QR del suo reparto; ogni codice vale per una sola timbratura.
+// Demo: studenti assegnati al reparto. Accesso reale: le timbrature di oggi del reparto, lette dal database.
 const K = {};
 K.qr = () => {
   const w = WARDS.find(x=>x.id===st.qrWard);
-  const attesi = S.filter(s=>inCorso(s.id)?.id===w.id).map(s=>({s, a:rec(s.id,TODAY)}));
-  const dentro = attesi.filter(x=>x.a && !x.a.out).length, usciti = attesi.filter(x=>x.a?.out).length;
+  if (!w) return `<div class="card"><p>Reparto non trovato: avvisa il coordinatore.</p></div>`;
+  const righe = st.real
+    ? A.filter(a=>a.d===TODAY && a.w===w.id).map(a=>({s:student(a.sid) || {n:a.nome || "Studente"}, a}))
+    : S.filter(s=>inCorso(s.id)?.id===w.id).map(s=>({s, a:rec(s.id,TODAY)}));
+  const dentro = righe.filter(x=>x.a && !x.a.out).length, usciti = righe.filter(x=>x.a?.out).length;
   return `<div class="grid2">
     <div class="card qr-screen" id="qr-screen">
       <p class="label">${esc(H[w.h].f)} · ${H[w.h].city}</p>
       <h2 style="font-size:1.6rem">${esc(w.a)}</h2>
       <div class="qrbox"><div id="qr-big" data-size="260"></div></div>
-      <p>Studenti: scansionate questo codice dal vostro portale <b>all'entrata e all'uscita</b>.</p>
-      <p class="muted small">Il codice cambia tra <b class="num" id="qr-count">30</b> s · <span class="token" id="qr-token"></span></p>
-      <button class="btn ghost sm" data-action="fullscreen">Schermo intero</button>
+      <p>Studenti: inquadrate questo codice <b>all'entrata e all'uscita</b>, con la fotocamera del telefono o dal portale.</p>
+      <p class="muted small">Ogni codice vale per una sola timbratura: appena viene usato compare quello nuovo. <span class="token" id="qr-token"></span></p>
+      <p class="small" id="qr-ultimo" aria-live="polite"></p>
+      <div class="btn-row" style="justify-content:center"><button class="btn ghost sm" data-action="fullscreen">Schermo intero</button>${st.real ? "" : `<button class="btn ghost sm" data-action="qr-prova">Demo: simula uno studente</button>`}</div>
     </div>
     <div class="card">
-      <div class="card-h"><h2>Studenti di oggi</h2><span class="muted small">${fmtDay(TODAY,{weekday:"long",day:"numeric",month:"long"})}</span></div>
-      <div class="chips" style="margin-bottom:12px"><span class="chip good">In reparto ${dentro}</span><span class="chip ok">Usciti ${usciti}</span><span class="chip">Attesi ${attesi.length}</span></div>
+      <div class="card-h"><h2>${st.real ? "Timbrature di oggi" : "Studenti di oggi"}</h2><span class="muted small">${fmtDay(TODAY,{weekday:"long",day:"numeric",month:"long"})}</span></div>
+      <div class="chips" style="margin-bottom:12px"><span class="chip good">In reparto ${dentro}</span><span class="chip ok">Usciti ${usciti}</span>${st.real ? "" : `<span class="chip">Attesi ${righe.length}</span>`}</div>
       <div class="tbl-wrap"><table><thead><tr><th>Studente</th><th>Anno</th><th>Entrata</th><th>Uscita</th></tr></thead><tbody>
-      ${attesi.map(({s,a})=>`<tr><td>${chi(s)}</td><td class="small">${ANNI[s.anno].label}</td>
+      ${righe.map(({s,a})=>`<tr><td>${chi(s)}</td><td class="small">${ANNI[s.anno]?.label || "—"}</td>
         <td class="num">${a ? a.in + (isLate(a)?' <span class="chip bad">ritardo</span>':"") : '<span class="muted">non ancora arrivato</span>'}</td><td class="num">${a?.out||"—"}</td></tr>`).join("")
-        || `<tr><td colspan="4" class="muted">Nessuno studente assegnato a questo reparto nel periodo in corso.</td></tr>`}
+        || `<tr><td colspan="4" class="muted">${st.real ? "Nessuna timbratura oggi in questo reparto." : "Nessuno studente assegnato a questo reparto nel periodo in corso."}</td></tr>`}
       </tbody></table></div>
-      <p class="muted small" style="margin-top:12px">La timbratura vale solo se lo studente è assegnato a questo reparto e il codice è quello attuale: una foto del QR inviata a chi non è in reparto scade dopo 30 secondi.</p>
+      <p class="muted small" style="margin-top:12px">Ogni timbratura brucia il codice: se una foto del QR finisce a chi non è in reparto, qui compare il suo nome e sullo schermo il codice cambia. L'orario è quello del server. Gli errori si segnalano al coordinatore.</p>
     </div>
   </div>`;
 };
@@ -1652,7 +1858,7 @@ function guideView(){
         "<b>Le tue preferenze</b> e la vicinanza a casa, per ultime."])
         + `<p class="small muted" style="margin-top:10px">Criteri concordati con il coordinatore, sulla base delle linee guida nazionali sul tirocinio (Consensus Conference 2025).</p>`),
       card("Presenze", ul([
-        "Entrata e uscita si registrano scansionando il <b>QR del reparto</b>, che l'Incarico di Funzione Amministrativa mostra all'ingresso. Il codice cambia ogni 30 secondi.",
+        "Entrata e uscita si registrano scansionando il <b>QR del reparto</b>, che l'Incarico di Funzione Amministrativa mostra all'ingresso. Ogni codice vale per una sola timbratura: appena usato, compare quello nuovo.",
         "Oltre 10 minuti dopo l'inizio del turno è ritardo.",
         "A fine anno, con un debito fino al 10% delle ore e gli obiettivi raggiunti, si è ammessi all'esame; oltre serve un piano di recupero."]))]],
     stud:["Studente", [
@@ -1665,9 +1871,10 @@ function guideView(){
         "Apri <b>Preferenze</b>: indica fino a 3 ospedali o reparti ed eventuali esigenze di lavoro o famiglia.",
         "Le preferenze vengono dopo i tuoi bisogni di apprendimento: non sono una garanzia."])),
       card("3. Ogni giorno in reparto", ol([
-        "<b>Quando arrivi</b> apri <b>Presenze</b> e scansiona il QR mostrato dall'Incarico di Funzione Amministrativa.",
-        "<b>Quando esci</b> rifai la stessa cosa.",
-        "Il QR vale solo per il tuo reparto e scade dopo 30 secondi: una foto mandata da un compagno non funziona."])),
+        "<b>Quando arrivi</b> inquadra il QR mostrato dall'Incarico di Funzione Amministrativa con la fotocamera del telefono, oppure da <b>Presenze › Scansiona</b>.",
+        "<b>Quando esci</b> rifai la stessa cosa con il codice nuovo: entrata o uscita le decide il portale.",
+        "Ogni codice vale per <b>una sola timbratura</b>. Se ti dice che è già stato usato, un compagno ti ha preceduto: inquadra il codice nuovo sullo schermo.",
+        "L'orario è quello del server, non del telefono."])),
       card("4. Durante il periodo", ul([
         "<b>Calendario</b> dei turni e <b>ore</b> fatte, in homepage e in Presenze.",
         "<b>Il mio percorso</b>: reparti fatti, quelli che mancano, esperienze nel triennio.",
@@ -1695,14 +1902,14 @@ function guideView(){
         "<b>Messaggi</b>: rispondi agli studenti."]))]],
     cap:["Incarico di Funzione Amministrativa", [
       card("1. Accesso", ol([
-        "Nella prima schermata scegli <b>Incarico di Funzione Amministrativa</b> e il tuo reparto.",
-        "Ogni reparto ha il suo QR: gli studenti di altri reparti non possono timbrare da te."])),
+        "Nella prima schermata scrivi la <b>mail del tuo profilo</b> e il codice che ricevi: entri direttamente nel QR del tuo reparto.",
+        "Il profilo lo crea il coordinatore ed è legato a un solo reparto: vedi solo il QR del tuo."])),
       card("2. All'arrivo degli studenti", ol([
-        "Tieni aperta la pagina <b>QR presenze</b> su un tablet o un monitor all'ingresso; con <b>Schermo intero</b> si vede solo il codice.",
-        "Il codice <b>cambia ogni 30 secondi</b>: va mostrato dal vivo, una foto non funziona.",
+        "Tieni aperta la pagina <b>QR presenze</b> su un tablet, un monitor o il tuo telefono; con <b>Schermo intero</b> si vede solo il codice.",
+        "<b>Ogni codice vale per una sola timbratura</b>: appena uno studente lo usa, sullo schermo compare quello nuovo e sotto il nome di chi ha timbrato.",
         "Gli studenti lo scansionano all'entrata e all'uscita."])),
       card("3. Controllo", ul([
-        "In <b>Studenti di oggi</b> vedi chi è entrato, chi è uscito e chi è in ritardo.",
+        "Nella tabella di oggi vedi chi è entrato, chi è uscito e chi è in ritardo. Se compare un nome che non vedi in reparto, avvisa il coordinatore.",
         "Per errori o timbrature dimenticate avvisa il coordinatore."]))]]
   };
   const tab = TABS[st.gtab] ? st.gtab : "tir";
@@ -1776,6 +1983,32 @@ async function caricaIscritti(){
   if (!error){ st.iscrittiDb = data || []; unisciIscritti(st.iscrittiDb); await caricaStorico(); }
   return error;
 }
+// Presenze dal database (supabase/07_qr_monouso.sql). Le regole decidono cosa arriva: lo studente le sue,
+// coordinatore e visualizzatore tutte, l'Incarico di Funzione quelle di oggi del suo reparto. A pagine da 1000 righe.
+async function caricaPresenze(){
+  if (!sb || !st.real) return;
+  const righe = [];
+  for (let da = 0; ; da += 1000){
+    const { data, error } = await sb.from("presenze").select("email,nome,giorno,reparto,entrata,uscita,via")
+      .gte("giorno", DAYS[0]).order("giorno").order("email").range(da, da + 999);
+    if (error) return;   // tabella non ancora creata: il registro resta vuoto
+    righe.push(...data);
+    if (data.length < 1000) break;
+  }
+  A.length = 0;
+  righe.forEach(r => A.push({sid:idDaIscritto(r), d:r.giorno, w:wardDaCodice(r.reparto)?.id ?? null, in:oraRoma(r.entrata),
+    out:r.uscita ? oraRoma(r.uscita) : null, via:r.via, nome:r.nome}));
+}
+function inizioRegistro(){ return A.reduce((m, a) => a.d < m ? a.d : m, oggiRoma()); }
+// Correzioni a mano del coordinatore ("Segna presente", "Inserisci uscita"): con l'accesso reale si salvano nel database.
+// Demo, visualizzatore e studenti non ancora nel database restano in memoria.
+async function salvaCorrezione(sid, d, w, entrata, uscita){
+  const s = student(sid);
+  if (!puoModificare() || !s?.email) return true;
+  const { error } = await sb.rpc("correggi_presenza", {p_email:s.email, p_giorno:d, p_reparto:codiceRep(w), p_entrata:entrata, p_uscita:uscita});
+  if (error){ toast(error.code==="PGRST202" ? "Le presenze nel database non sono ancora attive (07_qr_monouso.sql)." : `Correzione non salvata: ${error.message}`); return false; }
+  return true;
+}
 async function entraConSessione(session, nuovo){
   const email = (session.user.email || "").toLowerCase();
   const { data:me, error } = await sb.from("iscritti").select("*").eq("email", email).maybeSingle();
@@ -1787,10 +2020,21 @@ async function entraConSessione(session, nuovo){
   // Amministratore e visualizzatore vedono le pagine del coordinatore. L'amministratore modifica come lui (05_amministratore.sql);
   // al visualizzatore scrivere nel database lo impediscono le regole (03_visualizzatore.sql)
   if (["coordinatore","amministratore","visualizzatore"].includes(me.ruolo)){ await caricaIscritti(); st.role = "coord"; }
+  else if (me.ruolo==="incaricato"){
+    // Incarico di Funzione (07_qr_monouso.sql): vede solo il QR del reparto del suo profilo
+    const w = wardDaCodice(me.reparto);
+    if (!w){
+      await sb.auth.signOut(); st.real = null; st.otp = {step:"mail", email:""}; render();
+      return toast(`Il reparto del tuo profilo (${me.reparto || "non indicato"}) non è tra quelli del portale. Contatta il coordinatore.`);
+    }
+    st.qrWard = w.id; st.role = "caposala";
+  }
   else { unisciIscritti([me]); await caricaStorico(); st.me = idDaIscritto(me); st.role = "stud"; }
+  await caricaPresenze(); impostaOggi(oggiRoma(), inizioRegistro());
   st.view = NAV[st.role][0][0]; st.loginAs = null; st.otp = {step:"mail", email:""}; st.editing = null;
   render(); scrollTo({top:0});
   if (nuovo) toast(`Benvenuto, ${me.nome}. Accesso effettuato con ${email}.`);
+  usaQrPendente();
 }
 
 // ================= Accesso =================
@@ -1800,11 +2044,12 @@ function loginView(){
   const icon = ic => `<span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${I[ic]}</svg></span>`;
   const note = `<p class="muted small">Accesso dimostrativo: la password non viene ancora verificata.</p>`;
   const back = `<button type="button" class="linkbtn" data-action="login-back">← Indietro</button>`;
-  if (!st.loginAs) return `<div class="login">
+  const avvisoQR = qrPendente ? `<p class="why"><span><b>Hai inquadrato il QR del reparto.</b> Accedi con la tua mail @unifg.it: la timbratura si registra appena entri.</span></p>` : "";
+  if (!st.loginAs) return `<div class="login">${avvisoQR}
     <div><h1>Accedi al portale tirocini</h1><p class="muted" style="margin-top:6px">Corso di Laurea in Infermieristica · ospedali di Barletta, Andria, Bisceglie, Trani e Canosa.</p></div>
     <div class="otp-grid">
       ${st.otp.step==="mail" ? `<form class="card login-form otp" data-form="otp" novalidate>
-        <div><p class="label">Studenti e coordinatore</p><h2>Accedi con la tua mail</h2></div>
+        <div><p class="label">Studenti, coordinatore e Incarichi di Funzione</p><h2>Accedi con la tua mail</h2></div>
         <div class="field"><label for="o-mail">Mail (studenti: quella @unifg.it)</label><input id="o-mail" type="email" inputmode="email" autocomplete="email" placeholder="nome.cognome@unifg.it" value="${esc(st.otp.email)}"></div>
         <p class="err" id="o-err" hidden></p>
         <button class="btn wide" type="submit">Inviami il codice</button>
@@ -1818,7 +2063,7 @@ function loginView(){
         <div class="btn-row" style="justify-content:space-between"><button type="button" class="linkbtn" data-action="otp-cambia">Usa un'altra mail</button><button type="button" class="linkbtn" data-action="otp-reinvia">Invia di nuovo il codice</button></div>
       </form>`}
       <div class="login-side">
-        <button class="qcard" data-action="login-as" data-as="caposala">${icon("qr")}<b>Incarico di Funzione Amministrativa</b><span>Mostra all'ingresso del reparto il QR per le timbrature degli studenti.</span><em>Accedi con la password →</em></button>
+        <button class="qcard" data-action="otp-focus">${icon("qr")}<b>Incarico di Funzione Amministrativa</b><span>Entra con la mail del tuo profilo e il codice, qui accanto: vedrai il QR del tuo reparto da mostrare agli studenti.</span><em>Usa la tua mail →</em></button>
         <div class="guide-cta"><span><b>Prima volta qui?</b> Come funziona il tirocinio e cosa fare nel portale.</span><button class="btn ghost sm" data-action="guida">Leggi la guida</button></div>
         <p class="small muted">Vuoi solo vedere come funziona? <button class="linkbtn" data-action="login-as" data-as="demo">Esplora la demo con dati di esempio</button></p>
       </div>
@@ -1831,7 +2076,7 @@ function loginView(){
       <button class="qcard" data-action="login-as" data-as="caposala">${icon("qr")}<b>Incarico di Funzione Amministrativa</b><span>Mostra all'ingresso del reparto il QR che gli studenti scansionano per entrata e uscita.</span><em>Accedi come Incarico di Funzione →</em></button>
     </div></div>`;
   if (st.loginAs==="caposala") return `<form class="card login-form" data-form="login" novalidate>
-    ${back}<div><p class="label">Reparto</p><h2>Accesso Incarico di Funzione Amministrativa</h2></div>
+    ${back}<div><p class="label">Demo · Reparto</p><h2>Accesso Incarico di Funzione Amministrativa</h2></div>
     <div class="field"><label for="l-rep">Il tuo reparto</label><select id="l-rep"><option value="">Scegli il reparto…</option>${Object.entries(H).map(([hid,h])=>`<optgroup label="${h.f} · ${h.city}">${WARDS.filter(w=>w.h===hid).map(w=>`<option value="${w.id}">${esc(w.a)}</option>`).join("")}</optgroup>`).join("")}</select></div>
     <div class="field"><label for="l-pass">Password</label><input id="l-pass" type="password" autocomplete="off"></div>
     <p class="err" id="l-err" hidden></p>
@@ -1898,7 +2143,7 @@ function render(){
   const ae = document.activeElement, key = ae?.closest?.("#view") && (ae.id==="q-stud" ? "#q-stud" : ae.name ? `[name="${ae.name}"][value="${ae.value}"]` : ae.dataset.ov ? `[data-ov="${ae.dataset.ov}"]` : null);
   $("view").innerHTML = (st.real?.ruolo==="visualizzatore" ? `<p class="why"><span><b>Profilo visualizzatore, sola lettura.</b> Vedi i dati reali come il coordinatore e puoi provare tutte le funzioni, ma niente viene salvato nel database.</span></p>` : "") + html;
   if (key){ const el = document.querySelector(key); el?.focus(); if (key==="#q-stud") el.setSelectionRange(el.value.length, el.value.length); }
-  if ($("qr-big")) drawQR($("qr-big"), qrToken(st.qrWard), +$("qr-big").dataset.size || 168), $("qr-token").textContent = qrToken(st.qrWard);
+  if ($("qr-big")){ disegnaQR(); if (QRS.w !== st.qrWard) aggiornaQR(); }
   if ($("chat")) $("chat").scrollTop = $("chat").scrollHeight;
 }
 
@@ -1911,7 +2156,8 @@ document.addEventListener("click", e => {
   const sid = act.dataset.sid;
   switch (act.dataset.action){
     case "login-as": st.loginAs = act.dataset.as; render(); (document.querySelector("#l-pass,#l-stud"))?.focus(); break;
-    case "login-back": st.loginAs = ["coord","stud"].includes(st.loginAs) ? "demo" : null; render(); break;
+    case "login-back": st.loginAs = ["coord","stud","caposala"].includes(st.loginAs) ? "demo" : null; render(); break;
+    case "otp-focus": ($("o-mail") || $("o-code"))?.focus(); break;
     case "otp-cambia": st.otp = {step:"mail", email:st.otp.email}; render(); $("o-mail")?.focus(); break;
     case "otp-reinvia": if (sb){ sb.auth.signInWithOtp({ email:st.otp.email, options:{ shouldCreateUser:true } }).then(({error}) => toast(error?.status===429 ? "Troppe richieste: aspetta qualche minuto." : "Se la mail è iscritta, ti abbiamo inviato un nuovo codice.")); } break;
     case "fullscreen": $("qr-screen")?.requestFullscreen?.().catch(() => toast("Schermo intero non disponibile su questo dispositivo.")); break;
@@ -1941,7 +2187,7 @@ document.addEventListener("click", e => {
     case "guida": st.guide = true; st.gtab = {stud:"stud", coord:"coord", caposala:"cap"}[st.role] || "tir"; render(); scrollTo({top:0}); break;
     case "guida-chiudi": st.guide = false; render(); scrollTo({top:0}); break;
     case "gtab": st.gtab = act.dataset.v; render(); break;
-    case "logout": if (st.real){ sb?.auth.signOut(); st.real = null; } st.role = null; st.loginAs = null; st.guide = false; render(); scrollTo({top:0}); toast("Sei uscito dal portale."); break;
+    case "logout": if (st.real){ sb?.auth.signOut(); st.real = null; fermaRealtime(); A.length = 0; impostaOggi(OGGI_DEMO); Object.assign(QRS, {w:null, token:null, ultimo:null}); } st.role = null; st.loginAs = null; st.guide = false; render(); scrollTo({top:0}); toast("Sei uscito dal portale."); break;
     case "step": st.step = +act.dataset.n; st.editRow = null; st.confirm = false; render(); scrollTo({top:0}); break;
     case "reset-crit": Object.assign(st.W, DEFAULT); render(); break;
     case "filter": st.filter = act.dataset.v; render(); break;
@@ -1966,23 +2212,38 @@ document.addEventListener("click", e => {
     case "add-hist": readForm(); if (st.editing.hist.length < MAX_STORICO) st.editing.hist.push(["Medicina Interna","H1"]); render(); break;
     case "del-hist": readForm(); st.editing.hist.splice(+act.dataset.k,1); render(); break;
     case "day": st.day = UPTO[UPTO.indexOf(st.day) + +act.dataset.step] || st.day; render(); break;
-    case "mark": A.push({sid, d:st.day, w:inCorso(sid)?.id, in:"07:00", out:st.day===TODAY?null:"14:00", via:"manuale"}); render(); toast(`Presenza inserita a mano per ${nomeVisto(student(sid))}.`); break;
-    case "fix-out": { const a = rec(sid,st.day); a.out = "14:00"; a.via = "manuale"; render(); toast("Uscita inserita."); break; }
+    case "mark": { const d = st.day, w = inCorso(sid), out = d===TODAY ? null : "14:00";
+      salvaCorrezione(sid, d, w, "07:00", out).then(ok => { if (!ok) return; A.push({sid, d, w:w?.id, in:"07:00", out, via:"manuale"}); render(); toast(`Presenza inserita a mano per ${nomeVisto(student(sid))}.`); }); break; }
+    case "fix-out": { const d = st.day;
+      salvaCorrezione(sid, d, null, null, "14:00").then(ok => { if (!ok) return; const a = rec(sid,d); if (a){ a.out = "14:00"; a.via = "manuale"; } render(); toast("Uscita inserita."); }); break; }
     case "open": st.open = st.open===sid ? null : sid; render(); break;
     case "thread": st.thread = sid; render(); break;
-    case "scan-open": $("modal").hidden = false; drawQR($("scan-qr"), qrToken(inCorso(st.me).id), 150); act.blur(); document.querySelector('[data-action="scan-do"]').focus(); break;
-    case "scan-close": $("modal").hidden = true; break;
+    case "scan-open": {
+      if (st.real){ apriScan("cam"); break; }
+      const w = inCorso(st.me);
+      if (!w?.id){ toast("Nessun reparto assegnato: non c'è un QR da scansionare."); break; }
+      apriScan("sim", {tok:codiceDemo(w.id).token}); break;   // il codice attuale del reparto, letto quando si apre la fotocamera
+    }
+    case "scan-close": chiudiScan(); break;
     case "scan-do": {
-      const w = inCorso(st.me), a = rec(st.me,TODAY);
-      // shortcut: orario simulato dentro il turno, così la demo funziona a qualsiasi ora; in produzione l'orario lo mette il server
-      if (!a){ const t = hm(START-8+Math.floor(Math.random()*10)); A.push({sid:st.me,d:TODAY,w:w.id,in:t,out:null,via:"QR"}); toast(`Entrata registrata alle ${t} · ${w.a}`); }
-      else { a.out = hm(14*60+Math.floor(Math.random()*8)); toast(`Uscita registrata alle ${a.out} · ${hours(a).toFixed(1)} ore oggi`); }
-      $("modal").hidden = true; render(); break;
+      const r = timbraDemo(st.scan.tok, st.me);
+      if (!r.ok){ apriScan("errore", {msg:r.messaggio}); break; }
+      const a = rec(st.me,TODAY), w = WARDS.find(x=>x.id===r.reparto);
+      chiudiScan(); render();
+      toast(`${r.messaggio.replace(/\.$/, "")} · ${w.a}${r.azione==="uscita" && !r.ripetuta ? ` · ${hours(a).toFixed(1)} ore oggi` : ""}`); break;
+    }
+    case "qr-prova": {   // demo dello schermo: uno studente del reparto usa il codice mostrato, che subito cambia
+      const s = S.find(x => inCorso(x.id)?.id===st.qrWard && !rec(x.id,TODAY)?.out);
+      if (!s){ toast("Tutti gli studenti di questo reparto hanno già finito il turno."); break; }
+      const r = timbraDemo(QRS.token, s.id);
+      aggiornaQR();
+      if (!document.fullscreenElement) render();
+      toast(`${nomeVisto(s)}: ${r.messaggio}`); break;
     }
   }
 });
 document.addEventListener("keydown", e => {
-  if (e.key==="Escape" && !$("modal").hidden) $("modal").hidden = true;
+  if (e.key==="Escape" && !$("modal").hidden && st.scan?.fase !== "invio") chiudiScan();
   if (e.key==="Escape" && document.querySelector(".rep-pop:not([hidden])")){ chiudiRepPop(); document.querySelector("[data-action='rep-pop']")?.focus(); }
   if (e.key==="Enter" && e.target.matches("tr[data-action]")) e.target.click();
 });
@@ -2039,15 +2300,6 @@ document.addEventListener("submit", e => {
     render(); toast(st.role==="stud" ? "Messaggio inviato al coordinatore." : "Risposta inviata.");
   }
 });
-// QR che si rinnova ogni 30 secondi
-let lastTok = "";
-setInterval(() => {
-  if (!$("qr-count")) return;
-  $("qr-count").textContent = 30 - Math.floor(Date.now()/1000) % 30;
-  const tok = qrToken(st.qrWard);
-  if (tok!==lastTok){ lastTok = tok; drawQR($("qr-big"), tok, +$("qr-big").dataset.size || 168); $("qr-token").textContent = tok; }
-}, 1000);
-
 render();
 // Se c'è già una sessione aperta (accesso fatto in precedenza), entra direttamente
 sb?.auth.getSession().then(({data}) => { if (data?.session) entraConSessione(data.session, false); }).catch(() => {});
