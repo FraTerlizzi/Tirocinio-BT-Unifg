@@ -260,6 +260,8 @@ tbody tr.sel{background:var(--accent-soft)}
 td select,.field input,.field select,.field textarea{padding:8px 10px;border-radius:6px;border:1px solid var(--line);background:var(--surface);width:100%;min-width:0}
 .stud{display:grid;grid-template-columns:1.25fr 1fr;gap:20px;align-items:start}
 .detail{display:flex;flex-direction:column;gap:16px;position:sticky;top:64px}
+/* Scheda studente: scorre da sola, senza dover arrivare in fondo alla lista */
+.stud .detail{max-height:calc(100vh - 80px);max-height:calc(100dvh - 80px);overflow-y:auto;overscroll-behavior:contain}
 .timeline{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
 .timeline li{display:grid;grid-template-columns:14px 1fr;gap:10px;padding-bottom:12px;position:relative}
 .timeline li::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--muted);margin-top:7px}
@@ -332,6 +334,7 @@ td select,.field input,.field select,.field textarea{padding:8px 10px;border-rad
 @media (max-width:1020px){
   .stud,.inbox,.crit{grid-template-columns:1fr}
   .detail,.preview{position:static}
+  .stud .detail{max-height:none;overflow:visible}
   .tiles,.quick{grid-template-columns:repeat(2,1fr)}
 }
 @media (max-width:760px){
