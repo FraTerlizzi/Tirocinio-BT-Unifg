@@ -31,7 +31,7 @@ Studenti e coordinatore entrano con la **mail @unifg.it** e un **codice** ricevu
 - La demo con dati di esempio resta disponibile da "Esplora la demo".
 
 ## Dati
-Tutti e tre gli anni sono studenti reali. Nella demo i nomi sono ridotti a cognome e iniziale e le matricole oscurate (es. `6342**`). In tutte le liste lo studente compare come *N. Cognome*, con la matricola sotto. Il III anno non ha ancora le matricole: il file dei reparti non le riporta. Residenze (II e III anno), criticità e studenti che mancano nei file stanno in `dati-coordinatore.js`, dall'elenco scritto a mano del coordinatore: si aggiorna a mano, non lo rigenera `tools/importa-dati.py`.
+Tutti e tre gli anni sono studenti reali. Nella demo i nomi sono ridotti a cognome e iniziale e le matricole oscurate (es. `6342**`). In tutte le liste lo studente compare come *N. Cognome*, con la matricola sotto. Il III anno non ha ancora le matricole: il file dei reparti non le riporta. Residenze (II e III anno), criticità, Erasmus e studenti che mancano nei file stanno in `dati-coordinatore.js`, dall'elenco scritto a mano del coordinatore: si aggiorna a mano, non lo rigenera `tools/importa-dati.py`.
 - **I anno** (a.a. 2026/27): dall'elenco degli iscritti; parte da zero ore e senza tirocini svolti.
 - **II anno**: dall'elenco degli iscritti. Ore già svolte dal registro ore; tirocini svolti = i 2 reparti del I anno (2 mesi ciascuno), compresi servizi come laboratorio, trasfusionale, poliambulatorio ed Erasmus.
 - **III anno**: 98 studenti dal PDF dei reparti del III anno (6 tirocini ciascuno, tra I, II e III anno), con le ore del III anno dal registro. I e II anno contano a monte pieno (990 h). Manca l'elenco con le mail, quindi per ora sono solo nella demo.

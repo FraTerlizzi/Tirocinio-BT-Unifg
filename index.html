@@ -459,7 +459,7 @@ const GRUPPO_TXT = {A:"Gruppo A · I anno e I semestre del II", B:"Gruppo B · I
 const DC = window.DATI_COORDINATORE || {};
 const daDC = (tab, r) => tab?.[r.anno]?.[`${r.n}|${r.m}`] ?? tab?.[r.anno]?.[r.n];
 const S = [...(window.STUDENTI_REALI || []), ...(DC.aggiunti || []).map(r => ({m:"", ...r}))].map((r,i) => ({id:"s"+(i+1), media:null, com:null, ore:0, ...r,
-  com: r.com ?? daDC(DC.residenze, r) ?? null, crit: r.crit ?? daDC(DC.criticita, r) ?? null, n: daDC(DC.nomi, r) ?? r.n, hist:r.hist || [], fonte:"registro"}));
+  com: r.com ?? daDC(DC.residenze, r) ?? null, crit: r.crit ?? daDC(DC.criticita, r) ?? null, ...(daDC(DC.erasmus, r) ? {erasmus: daDC(DC.erasmus, r)} : {}), n: daDC(DC.nomi, r) ?? r.n, hist:r.hist || [], fonte:"registro"}));
 // Monte ore dal piano di studi UniFG (Infermieristica): 570 h (19 CFU), 420 h (14 CFU), 900 h (30 CFU).
 // Il conteggio è cumulativo nel triennio: obiettivo 570 h al I anno, 570 + 420 = 990 h al II, 570 + 420 + 900 = 1890 h al III.
 const ANNI = {1:{label:"I anno", monte:570}, 2:{label:"II anno", monte:420}, 3:{label:"III anno", monte:900}};

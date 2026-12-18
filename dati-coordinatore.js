@@ -28,12 +28,12 @@ window.DATI_COORDINATORE = {
       "Berardino G.":"Andria", "Binetti F.":"Barletta", "Bulzis A.":"Corato", "Buoninfante":"Bisceglie", "Cafagna R.":"Barletta",
       "Caggianelli M.":"Bisceglie", "Calefato F.":"Bisceglie", "Cappelluti A.":"Molfetta", "Capuano R.":"Barletta", "Caputo A.":"Andria",
       "Caputo E.":"Barletta", "Carpini D.":"Andria", "Cascella F.":"Barletta", "Cassatella A.":"Andria", "Centrone G.":"Trani",
-      "Ciciriello G.":"Andria", "Cicolella R.":"Barletta", "Corcella G.":"Barletta", "Dambra S.":"Barletta", "De Nigris S.":"Andria",
+      "Ciciriello G.":"Andria", "Cicolella R.":"Barletta", "Corcella G.":"Barletta", "Dambra S.":"Barletta", "De Nigris S.":"Canosa di Puglia",
       "De Vitti M.":"Canosa di Puglia", "Debenedetto E.":"Barletta", "Decorato N.":"Barletta", "Dell'Orco F.":"Bisceglie",
       "Dicera I.":"Barletta", "Di Leo I.":"Andria", "Di Pierro S.":"Bisceglie", "Di Reda D.":"Bisceglie", "Di Terlizzi M.":"Bisceglie",
-      "Diaferia M.":"Corato", "Dibari V.":"Barletta", "Dibenedetto S.":"Barletta", "Dibitonto F.":"Giovinazzo", "Dibitonto C.":"Barletta",
+      "Diaferia M.":"Corato", "Dibari V.":"Barletta", "Dibenedetto S.":"Barletta", "Dibitonto F.":"Bisceglie", "Dibitonto C.":"Barletta",
       "Digaeta V.":"Barletta", "D'Introno F.":"Corato", "Diviccaro A.":"Barletta", "Doronzo F.":"Barletta", "Ferreri I.":"Barletta",
-      "Fornelli A.":"Trani", "Francavilla G.":"Barletta", "Fuzio C.":"Andria", "Gaudiano R.":"Andria", "Gemiti A.":"Andria",
+      "Fornelli A.":"Corato", "Francavilla G.":"Barletta", "Fuzio C.":"Andria", "Gaudiano R.":"Andria", "Gemiti A.":"Andria",
       "Gisondi M.":"Bisceglie", "Grasso R.":"Barletta", "Iodice D.":"Barletta", "Lafiandra V.":"Trani", "Lattanzio M.":"Barletta",
       "Leone L.":"Barletta", "Lombardi M.":"Canosa di Puglia", "Lombardi R.":"Canosa di Puglia", "Lombardi F.":"Barletta",
       "Lorusso L.":"Barletta", "Luce S.":"Barletta", "Maffione V.":"Barletta", "Mascolo A.":"Barletta", "Mastrapasqua M.":"Bisceglie",
@@ -50,11 +50,17 @@ window.DATI_COORDINATORE = {
   nomi: {3: {"Dibitonto F.":"Di Bitetto F."}},
   // Criticità: pallino arancione prima del nome. Il testo si vede passando sul pallino e nella scheda dello studente.
   criticita: {
+    2: {
+      // Fiorella A.L. del foglio: la prima delle due Fiorella del II anno in ordine alfabetico (matricola 6344**)
+      "Fiorella A.|6344**":"Situazione particolare"
+    },
     3: {
       "Cicolella R.":"Fuori corso: fermo ai reparti del II anno, deve fare tutto il III anno",
       "Buoninfante":"Fuori corso: ha fatto un solo reparto del III anno"
     }
   },
+  // In Erasmus: non vengono assegnati e non hanno presenze nel periodo. Valore = sede (qui non indicata)
+  erasmus: {2: {"Mezzina N.":"sede non indicata"}},
   // Studenti nell'elenco del coordinatore che mancano nei file: senza nome, matricola e tirocini svolti, da completare
   aggiunti: [
     {n:"Caputo", anno:2, com:"Barletta", crit:"Da aggiungere: mancano nome, matricola e tirocini svolti"},
