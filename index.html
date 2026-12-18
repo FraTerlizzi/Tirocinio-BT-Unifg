@@ -11,6 +11,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="dati.js"></script>
+<script src="dati-coordinatore.js"></script>
 <style>
 /* Layout da portale sanitario pubblico: barra istituzionale sottile, intestazione bianca, menu orizzontale, briciole di pane, contenuto a schede.
    Tema unico chiaro, colori smorzati: blu istituzionale per le azioni, rosso vino per titoli e barra superiore. */
@@ -184,6 +185,8 @@ tbody tr.click:hover{background:var(--hover)}
 tbody tr.sel{background:var(--accent-soft)}
 .who b{display:block;font-weight:700}
 .who small{color:var(--muted)}
+.crit-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#E8710A;margin-right:6px;vertical-align:1px;flex:none}
+.crit-note{display:flex;align-items:baseline;gap:2px;background:#FDF0E3;border-radius:6px;padding:8px 10px}
 
 .btn{border:1px solid var(--accent);border-radius:6px;padding:9px 18px;font-weight:700;cursor:pointer;background:var(--accent);color:var(--accent-ink);white-space:nowrap}
 .btn:hover{background:#244F80;border-color:#244F80}
@@ -409,7 +412,8 @@ const H = {
 // km est/nord rispetto all'ospedale di Barletta, ricavati da latitudine e longitudine dei comuni
 const COM = {"Barletta":[0.5,1.3],"Andria":[1.6,-8.9],"Trani":[11.8,-3.3],"Bisceglie":[18.9,-7.3],"Canosa di Puglia":[-17.7,-9.4],
   "Minervino Murge":[-16.7,-24.6],"Spinazzola":[-15.7,-37.9],"Margherita di Savoia":[-10.6,7.1],"Trinitapoli":[-15.7,5.7],
-  "San Ferdinando di Puglia":[-17.4,-0.6],"Corato":[11.4,-17.2],"Molfetta":[26.9,-11.9]};
+  "San Ferdinando di Puglia":[-17.4,-0.6],"Corato":[11.4,-17.2],"Molfetta":[26.9,-11.9],
+  "Giovinazzo":[32.8,-13.6],"Bitonto":[34.6,-22.2],"Bari":[49.7,-21.2],"Cerignola":[-32.0,-4.7],"Foggia":[-61.3,17.2]};
 // Livello di complessità del reparto (Consensus 2025: complessità crescente dal 1° al 3° anno).
 // shortcut: classificazione proposta, da validare con il professore. Livello N = adatto dall'anno N in poi.
 const LIV = {"Medicina Interna":1,"Chirurgia Generale":1,"Ortopedia e Traumatologia":1,"Gastroenterologia":1,"Urologia":1,"Otorinolaringoiatria":1,
@@ -451,7 +455,11 @@ const GRUPPO_TXT = {A:"Gruppo A · I anno e I semestre del II", B:"Gruppo B · I
 // ore = ore già svolte prima del periodo in corso (dal registro ore); hist = tirocini già svolti, dai PDF dei reparti
 // (II anno: reparti del I anno; III anno: 6 reparti tra I, II e III anno).
 // Media e domicilio non sono nei registri: si completano da "Studenti".
-const S = (window.STUDENTI_REALI || []).map((r,i) => ({id:"s"+(i+1), media:null, com:null, ore:0, ...r, hist:r.hist || [], fonte:"registro"}));
+// Residenze, criticità e studenti mancanti dall'elenco del coordinatore (dati-coordinatore.js), per anno e nome come in dati.js.
+const DC = window.DATI_COORDINATORE || {};
+const daDC = (tab, r) => tab?.[r.anno]?.[`${r.n}|${r.m}`] ?? tab?.[r.anno]?.[r.n];
+const S = [...(window.STUDENTI_REALI || []), ...(DC.aggiunti || []).map(r => ({m:"", ...r}))].map((r,i) => ({id:"s"+(i+1), media:null, com:null, ore:0, ...r,
+  com: r.com ?? daDC(DC.residenze, r) ?? null, crit: r.crit ?? daDC(DC.criticita, r) ?? null, n: daDC(DC.nomi, r) ?? r.n, hist:r.hist || [], fonte:"registro"}));
 // Monte ore dal piano di studi UniFG (Infermieristica): 570 h (19 CFU), 420 h (14 CFU), 900 h (30 CFU).
 // Il conteggio è cumulativo nel triennio: obiettivo 570 h al I anno, 570 + 420 = 990 h al II, 570 + 420 + 900 = 1890 h al III.
 const ANNI = {1:{label:"I anno", monte:570}, 2:{label:"II anno", monte:420}, 3:{label:"III anno", monte:900}};
@@ -603,7 +611,9 @@ function nomeVisto(s){
   return x ? `${x[2].toUpperCase()}. ${x[1]}` : n;
 }
 // Cella "chi": nome sopra, matricola sotto (piccola, in grigio). extra = testo già pronto da aggiungere alla riga piccola.
-const chi = (s, extra="") => `<span class="who"><b>${esc(nomeVisto(s))}</b><small class="num">${esc(s?.m || s?.matricola || "matricola —")}${extra ? ` · ${extra}` : ""}</small></span>`;
+// Pallino arancione prima del nome per chi ha una criticità (fuori corso, studente da completare…): il testo è nel title
+const critDot = s => s?.crit ? `<span class="crit-dot" role="img" title="${esc(s.crit)}" aria-label="Criticità: ${esc(s.crit)}"></span>` : "";
+const chi = (s, extra="") => `<span class="who"><b>${critDot(s)}${esc(nomeVisto(s))}</b><small class="num">${esc(s?.m || s?.matricola || "matricola —")}${extra ? ` · ${extra}` : ""}</small></span>`;
 const recs = sid => A.filter(a=>a.sid===sid);
 const rec = (sid,d) => A.find(a=>a.sid===sid&&a.d===d);
 const hours = a => a && a.out ? (tm(a.out)-tm(a.in))/60 : 0;
@@ -1174,7 +1184,7 @@ async function applicaStorico(){
 C.studenti = () => {
   const R = assignment(), Y = SY(), daSegnare = Y.filter(s=>!s.erasmus && !reqOk(s)).length;
   const q = (st.q||"").trim().toLowerCase(), f = st.sfilt || "all";
-  const FILTRI = {all:["Tutti", ()=>true], req:["Requisiti mancanti", s=>!s.erasmus && !reqOk(s)], senza:["Senza reparto", s=>!s.erasmus && !inCorso(s.id)], dati:["Dati da completare", s=>s.media==null || !s.com]};
+  const FILTRI = {all:["Tutti", ()=>true], req:["Requisiti mancanti", s=>!s.erasmus && !reqOk(s)], senza:["Senza reparto", s=>!s.erasmus && !inCorso(s.id)], dati:["Dati da completare", s=>s.media==null || !s.com], crit:["Criticità", s=>!!s.crit]};
   const L = Y.filter(s => FILTRI[f][1](s) && (!q || s.n.toLowerCase().includes(q) || nomeVisto(s).toLowerCase().includes(q) || (s.m||"").toLowerCase().includes(q)));
   if (!L.some(s=>s.id===st.sel)) st.sel = L[0]?.id || Y[0]?.id;
   return `<div class="stud">
@@ -1242,9 +1252,10 @@ function studDetail(sid, coord){
   const p = prima(s), missH = Object.keys(H).filter(h=>!p.some(x=>x[1]===h));
   // Scheda divisa in sezioni con un titolo ciascuna: requisiti, tirocinio attuale, dati, percorso, ore
   return `<div class="card detail">
-    <div class="card-h" style="margin:0;align-items:flex-start"><div><h2>${esc(nomeVisto(s))}</h2><p class="muted num small">${esc(s.m||"matricola —")} · ${lab}</p></div>
+    <div class="card-h" style="margin:0;align-items:flex-start"><div><h2>${critDot(s)}${esc(nomeVisto(s))}</h2><p class="muted num small">${esc(s.m||"matricola —")} · ${lab}</p></div>
       ${coord?`<button class="btn ghost sm" data-action="edit-stud" data-sid="${s.id}">Modifica dati</button>`:""}</div>
     ${coord && (s.media==null||!s.com) ? `<p class="small chip bad" style="white-space:normal">Da completare: ${[s.media==null&&"media",!s.com&&"domicilio",!p.length&&s.anno>1&&"tirocini svolti"].filter(Boolean).join(", ")}.</p>` : ""}
+    ${s.crit ? `<p class="crit-note small">${critDot(s)}<span><b>Criticità.</b> ${esc(s.crit)}</span></p>` : ""}
     <div class="dsec"><h3>Requisiti</h3>
       <div class="reqs">${REQ.map(([k,l])=>`<label class="req ${s.req[k]?"on":""}"><input type="checkbox" data-req="${s.id}:${k}" ${s.req[k]?"checked":""} ${coord?"":"disabled"}><span>${l}</span></label>`).join("")}</div>
       <p class="small ${reqOk(s)?"muted":"err"}">${reqOk(s) ? "Completi: può essere assegnato." : coord ? "Finché manca un requisito non viene assegnato." : "Finché manca un requisito non puoi essere assegnato: rivolgiti al coordinatore."}</p>
@@ -1444,7 +1455,7 @@ C.messaggi = () => {
   M.filter(m=>m.sid===st.thread&&m.from==="s").forEach(m=>m.readC=true);
   return `<div class="inbox">
     <div class="card threads" style="padding:8px">${ids.map(id=>{const last=M.filter(m=>m.sid===id).at(-1), n=M.filter(m=>m.sid===id&&m.from==="s"&&!m.readC).length;
-      return `<button data-action="thread" data-sid="${id}" aria-current="${id===st.thread}"><b>${esc(nomeVisto(student(id)))}</b>${n?`<span class="badge">${n}</span>`:`<span class="muted small">${esc(last.t.split(",")[0])}</span>`}<small>${last.from==="c"?"Tu: ":""}${esc(last.text)}</small></button>`}).join("")}</div>
+      return `<button data-action="thread" data-sid="${id}" aria-current="${id===st.thread}"><b>${critDot(student(id))}${esc(nomeVisto(student(id)))}</b>${n?`<span class="badge">${n}</span>`:`<span class="muted small">${esc(last.t.split(",")[0])}</span>`}<small>${last.from==="c"?"Tu: ":""}${esc(last.text)}</small></button>`}).join("")}</div>
     <div class="card">${chatBox(st.thread,"c")}</div>
   </div>`;
 };
